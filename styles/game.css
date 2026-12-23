@@ -182,10 +182,12 @@ h1, h2, h3, p {
   transition: transform 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
 }
 
-.hud-dot:hover {
-  transform: scale(1.12);
-  border-color: var(--jade);
-  color: var(--jade);
+@media (hover: hover) and (pointer: fine) {
+  .hud-dot:hover {
+    transform: scale(1.12);
+    border-color: var(--jade);
+    color: var(--jade);
+  }
 }
 
 .hud-dot.is-done {
@@ -393,7 +395,23 @@ h1, h2, h3, p {
   background: rgba(11, 37, 29, 0.52);
   border: 1px solid rgba(255, 255, 255, 0.16);
   font-size: 13px;
+  max-width: 100%;
   transition: box-shadow 0.2s ease, border-color 0.2s ease;
+}
+
+.seat-main-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.seat-left .seat-card,
+.seat-right .seat-card {
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 11px;
+  text-align: center;
 }
 
 /* 回合开场聚光聚焦光环与提示标 */
@@ -493,10 +511,19 @@ h1, h2, h3, p {
 /* ========== 中央出牌对战区 ========== */
 .table-mid-row {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr) 170px;
+  grid-template-columns: 186px minmax(0, 1fr) 186px;
   align-items: center;
   gap: 12px;
   min-height: 0;
+}
+
+.table-mid-row.is-solo-center {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.table-mid-row.is-solo-center .seat-left,
+.table-mid-row.is-solo-center .seat-right {
+  display: none;
 }
 
 .center-arena {
@@ -560,8 +587,10 @@ h1, h2, h3, p {
   animation: cardGuidePulse 1.6s ease-in-out infinite;
 }
 
-.anti-tribute-btn:hover {
-  transform: translateY(-2px);
+@media (hover: hover) and (pointer: fine) {
+  .anti-tribute-btn:hover {
+    transform: translateY(-2px);
+  }
 }
 
 .grouped-slots {
@@ -1056,39 +1085,14 @@ h1, h2, h3, p {
   color: #ffffff;
 }
 
-.prompt-pill {
-  padding: 6px 16px;
-  border-radius: var(--radius-pill);
-  background: rgba(9, 32, 24, 0.65);
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  color: #f7f4ec;
-  font-size: 14px;
-  font-weight: 600;
-  text-align: center;
-  max-width: 94%;
-  transition: background-color 0.2s ease, border-color 0.2s ease;
-}
-
-.prompt-pill.is-error {
-  background: rgba(188, 52, 39, 0.92);
-  border-color: #f6b0a8;
-  color: #ffffff;
-  animation: cardWiggle 0.34s ease;
-}
-
-.prompt-pill.is-good {
-  background: rgba(25, 118, 79, 0.9);
-  border-color: #93ecc4;
-  color: #ffffff;
-}
-
 .hand-tray {
+  position: relative;
   min-height: 146px;
   width: 100%;
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  padding: 36px 8px 6px;
+  padding: 36px 8px 12px;
 }
 
 .action-bar {
@@ -1097,7 +1101,7 @@ h1, h2, h3, p {
   justify-content: center;
   gap: 10px;
   min-height: 46px;
-  margin-top: 6px;
+  margin-top: 22px;
 }
 
 .g-btn {
@@ -1150,20 +1154,6 @@ h1, h2, h3, p {
 
 .g-btn-retry:hover {
   background: #fff6f5;
-}
-
-.coach-pill-btn {
-  padding: 5px 12px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(240, 201, 101, 0.55);
-  background: rgba(11, 37, 29, 0.65);
-  color: #fae096;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.coach-pill-btn:hover {
-  background: rgba(240, 201, 101, 0.2);
 }
 
 .diploma-badges {
@@ -1323,6 +1313,7 @@ h1, h2, h3, p {
 
 .clear-actions {
   display: flex;
+  align-items: center;
   justify-content: center;
   gap: 10px;
 }
@@ -1847,28 +1838,7 @@ h1, h2, h3, p {
     padding: 1px 5px;
   }
 
-  .corner-sub-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.reopen-brief-btn {
-  padding: 2px 9px;
-  border-radius: var(--radius-pill);
-  border: 1px solid rgba(255, 255, 255, 0.24);
-  background: rgba(11, 37, 29, 0.56);
-  color: #f3e4bc;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.reopen-brief-btn:hover {
-  background: rgba(255, 255, 255, 0.16);
-  color: #ffffff;
-}
-
-.act-badge {
+  .act-badge {
     display: none;
   }
 
@@ -1892,6 +1862,10 @@ h1, h2, h3, p {
     gap: 4px;
   }
 
+  .table-mid-row.is-solo-center {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .seat-card {
     flex-direction: column;
     gap: 3px;
@@ -1900,8 +1874,16 @@ h1, h2, h3, p {
     text-align: center;
   }
 
+  .seat-left .seat-main-row,
+  .seat-right .seat-main-row {
+    flex-direction: column;
+    gap: 2px;
+  }
+
   .seat-top .seat-card {
     flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
     padding: 5px 10px;
   }
 
@@ -1917,7 +1899,13 @@ h1, h2, h3, p {
 
   .hand-tray {
     min-height: 118px;
-    padding: 34px 2px 4px;
+    padding: 36px 2px 10px;
+  }
+
+  .action-bar {
+    gap: 6px;
+    width: 100%;
+    margin-top: 22px;
   }
 
   .coach-bar {
@@ -1925,16 +1913,80 @@ h1, h2, h3, p {
     padding: 5px 11px;
   }
 
-  .welcome-grid {
-    grid-template-columns: 1fr;
+  .modal-backdrop {
+    padding: 10px;
   }
 
   .welcome-card {
-    padding: 16px;
+    display: flex;
+    flex-direction: column;
+    max-height: 94%;
+    padding: 14px 14px 12px;
+    overflow: hidden;
+  }
+
+  .welcome-head {
+    margin-bottom: 10px;
+  }
+
+  .welcome-head h2 {
+    font-size: 18px;
+  }
+
+  .welcome-head p {
+    margin-top: 3px;
+    font-size: 12.5px;
+  }
+
+  .welcome-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    margin-bottom: 12px;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  .welcome-step-card {
+    gap: 6px;
+    padding: 10px;
+  }
+
+  .welcome-step-title {
+    font-size: 13.5px;
+  }
+
+  .welcome-diagram {
+    min-height: 58px;
+    padding: 6px 8px;
+    gap: 4px;
+  }
+
+  .welcome-caption {
+    font-size: 12px;
+    line-height: 1.4;
+  }
+
+  .welcome-cta-row {
+    flex-shrink: 0;
+    padding-top: 4px;
   }
 
   .briefing-card {
     padding: 18px;
+  }
+
+  .clear-actions {
+    gap: 8px;
+  }
+
+  .clear-actions .modal-btn-primary {
+    padding: 8px 14px;
+    font-size: 13.5px;
+  }
+
+  .clear-actions .modal-btn-secondary {
+    padding: 0 13px;
+    font-size: 13px;
   }
 
   .reopen-brief-btn {
@@ -1951,20 +2003,38 @@ h1, h2, h3, p {
     padding: 2px 10px;
   }
 
-  .prompt-pill {
-    font-size: 12.5px;
-    padding: 5px 12px;
-  }
-
   .g-btn {
-    min-height: 44px;
-    min-width: 72px;
-    padding: 0 14px;
-    font-size: 14px;
+    min-height: 42px;
+    min-width: auto;
+    padding: 0 10px;
+    font-size: 12.5px;
+    white-space: nowrap;
   }
 
   .g-btn-primary {
-    min-width: 106px;
+    min-width: 72px;
+    padding: 0 14px;
+    font-size: 13.5px;
+  }
+
+  .g-btn-rescue {
+    min-width: auto;
+    padding: 0 10px;
+    font-size: 12.5px;
+  }
+
+  .memory-quiz-row {
+    gap: 10px;
+  }
+
+  .memory-q-card {
+    flex: 1 1 100%;
+    padding: 10px 12px;
+    gap: 8px;
+  }
+
+  .memory-q-head {
+    font-size: 13px;
   }
 
   .impact-banner {

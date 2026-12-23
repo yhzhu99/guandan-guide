@@ -68,10 +68,30 @@ const state = {
   memAnswers: {},
   // 导览 / 任务简报 / 过关浮层
   welcomeOpen: !save.welcomed,
+  welcomeOpenedManually: false,
   briefingOpen: false,
   clearModalOpen: false,
   clearUpgradeTab: 'double',
 };
+
+// 记录各区域上次渲染签名，避免点选手牌时无谓重写桌面牌与对手气泡造成闪烁
+const lastRenderSig = {
+  seatTop: '',
+  seatLeft: '',
+  seatRight: '',
+  center: '',
+  cornerRight: '',
+  handKey: '',
+};
+
+function resetRenderSigs() {
+  lastRenderSig.seatTop = '';
+  lastRenderSig.seatLeft = '';
+  lastRenderSig.seatRight = '';
+  lastRenderSig.center = '';
+  lastRenderSig.cornerRight = '';
+  lastRenderSig.handKey = '';
+}
 
 const timers = [];
 function after(ms, fn) {
@@ -105,6 +125,7 @@ const dom = {
   plaqueWild: document.getElementById('plaque-wild'),
   actBadge: document.getElementById('act-badge'),
   cornerRight: document.getElementById('board-corner-right'),
+  tableMidRow: document.querySelector('.table-mid-row'),
   seatTop: document.getElementById('seat-top'),
   seatLeft: document.getElementById('seat-left'),
   seatRight: document.getElementById('seat-right'),
@@ -162,6 +183,7 @@ function loadLevel(idx, { showBriefing = true } = {}) {
   state.clearModalOpen = false;
   state.clearUpgradeTab = 'double';
   state.briefingOpen = showBriefing && !state.welcomeOpen;
+  resetRenderSigs();
 
   const lvl = currentLevel();
   save.currentLevelId = lvl.id;
@@ -209,6 +231,7 @@ function startLevelRuntime() {
     });
     after(1200, () => {
       state.promoteAnimActive = false;
+      dom.handTray.querySelectorAll('.anim-promote').forEach((el) => el.classList.remove('anim-promote'));
     });
   }
 }
@@ -284,7 +307,7 @@ function computeCoachDirective() {
     }
     return {
       stepTag: '作答',
-      text: '点选下面两题的正确答案就能过关，拿不准可点重放',
+      text: '点选上面两题的正确答案就能过关，拿不准可点重放',
       tone: '',
       pointerCardIndex: -1,
       pointerButton: '',
@@ -545,7 +568,11 @@ function renderWelcomeModal() {
     </div>
 
     <div class="welcome-cta-row">
-      <button type="button" class="modal-btn-primary" id="btn-welcome-start">我懂了，手把手打第 ${currentLevel().id} 关 →</button>
+      <button type="button" class="modal-btn-primary" id="btn-welcome-start">${
+        state.welcomeOpenedManually
+          ? `返回当前第 ${currentLevel().id} 关 →`
+          : `我懂了，手把手打第 ${currentLevel().id} 关 →`
+      }</button>
     </div>
   `;
 }
@@ -596,7 +623,11 @@ function renderHUD() {
   dom.soundLabel.textContent = sound.enabled ? '音效' : '静音';
 }
 
-function renderSeat(el, seat, { isAlly = false, spotlight = false, spotlightLabel = '', overrideBubble = '' } = {}) {
+function renderSeat(el, slotKey, seat, { isAlly = false, spotlight = false, spotlightLabel = '', overrideBubble = '' } = {}) {
+  const sig = JSON.stringify({ seat, isAlly, spotlight, spotlightLabel, overrideBubble });
+  if (lastRenderSig[slotKey] === sig) return;
+  lastRenderSig[slotKey] = sig;
+
   if (!seat) {
     el.innerHTML = '';
     return;
@@ -614,13 +645,122 @@ function renderSeat(el, seat, { isAlly = false, spotlight = false, spotlightLabe
   el.innerHTML = `
     ${spotTagHTML}
     <div class="seat-card${isAlly ? ' is-ally' : ''}${spotlight ? ' is-spotlight' : ''}">
-      <span class="seat-avatar">${seat.name[0]}</span>
-      <span class="seat-name">${seat.name}</span>
-      ${countHTML}
+      <span class="seat-main-row">
+        <span class="seat-avatar">${seat.name[0]}</span>
+        <span class="seat-name">${seat.name}</span>
+        ${countHTML}
+      </span>
       ${badgeHTML}
     </div>
     ${bubbleHTML}
   `;
+}
+
+function setCenterHTMLIfChanged(sig, html) {
+  if (lastRenderSig.center === sig) return;
+  lastRenderSig.center = sig;
+  dom.centerContent.innerHTML = html;
+}
+
+const pointerState = {
+  idx: -1,
+  label: '',
+};
+
+function positionHandPointer(pointerIdx, label) {
+  pointerState.idx = pointerIdx;
+  pointerState.label = label || '';
+  const existing = dom.handTray.querySelector('.hand-float-pointer');
+  if (existing) existing.remove();
+  if (pointerIdx < 0 || !label) return;
+
+  const cardEl = dom.handTray.querySelector(`[data-card-index="${pointerIdx}"]`);
+  if (!cardEl) return;
+
+  const ptr = document.createElement('span');
+  ptr.className = 'float-pointer card-pointer hand-float-pointer';
+  ptr.setAttribute('aria-hidden', 'true');
+  ptr.innerHTML = `<span>${label}</span>${downPointerSvg()}`;
+  dom.handTray.appendChild(ptr);
+
+  let x = cardEl.offsetLeft;
+  let y = cardEl.offsetTop;
+  let parent = cardEl.offsetParent;
+  while (parent && parent !== dom.handTray) {
+    x += parent.offsetLeft;
+    y += parent.offsetTop;
+    parent = parent.offsetParent;
+  }
+
+  const inSplit = Boolean(dom.handTray.querySelector('.card-rows-split'));
+  const isSelected = cardEl.classList.contains('is-selected');
+  const liftOffset = isSelected ? (inSplit ? -12 : window.innerWidth <= 720 ? -14 : -16) : 0;
+  const cx = x + cardEl.offsetWidth / 2;
+  const trayW = dom.handTray.clientWidth || 360;
+  const halfW = (ptr.offsetWidth || 72) / 2;
+  const clampedX = Math.max(halfW + 4, Math.min(trayW - halfW - 4, cx));
+
+  ptr.style.left = `${clampedX}px`;
+  ptr.style.top = `${y + liftOffset - 36}px`;
+}
+
+function renderHandTray(cards, opts, pointerIdx = -1, pointerLabel = '点我选中') {
+  if (!cards.length) {
+    lastRenderSig.handKey = '';
+    dom.handTray.innerHTML = '<span class="center-play-label">手牌已全部出完！</span>';
+    return;
+  }
+
+  const exemptArr = opts.exemptIndices ? [...opts.exemptIndices].sort((a, b) => a - b) : [];
+  const handKey = JSON.stringify({
+    level: opts.level,
+    cards,
+    size: opts.size,
+    fan: Boolean(opts.fan),
+    fanDense: Boolean(opts.fanDense),
+    splitRows: Boolean(opts.splitRows),
+    interactive: Boolean(opts.interactive),
+    hideLevelBadges: Boolean(opts.hideLevelBadges),
+    exemptArr,
+  });
+
+  if (lastRenderSig.handKey !== handKey) {
+    lastRenderSig.handKey = handKey;
+    dom.handTray.innerHTML = renderCardRowHTML(cards, opts);
+  } else {
+    const selectedSet = opts.selectedIndices || new Set();
+    const guidedSet = opts.guidedIndices || new Set();
+    const wiggleSet = opts.wiggleIndices || new Set();
+    const dimNonGuided = Boolean(opts.dimNonGuided);
+
+    dom.handTray.querySelectorAll('.card-row').forEach((row) => {
+      row.classList.toggle('is-flash-hand', Boolean(opts.flashHand));
+    });
+
+    dom.handTray.querySelectorAll('[data-card-index]').forEach((btn) => {
+      const idx = Number(btn.dataset.cardIndex);
+      const isSelected = selectedSet.has(idx);
+      const isGuided = guidedSet.has(idx);
+      const isDimmed = dimNonGuided && guidedSet.size > 0 && !isGuided && !isSelected;
+      const shouldWiggle = wiggleSet.has(idx);
+
+      btn.classList.toggle('is-selected', isSelected);
+      if (isSelected) btn.classList.remove('anim-promote');
+      btn.setAttribute('aria-pressed', isSelected ? 'true' : 'false');
+      btn.classList.toggle('is-guided', isGuided && !isSelected);
+      btn.classList.toggle('is-dimmed', isDimmed);
+
+      if (shouldWiggle) {
+        btn.classList.remove('is-wiggle');
+        void btn.offsetWidth;
+        btn.classList.add('is-wiggle');
+      } else {
+        btn.classList.remove('is-wiggle');
+      }
+    });
+  }
+
+  positionHandPointer(pointerIdx, pointerLabel);
 }
 
 function wrapWithPointer(btnHTML, show, label) {
@@ -653,14 +793,20 @@ function renderBoard() {
   dom.actBadge.textContent = lvl.act;
 
   // 右上角动态计数 / 回合进度
+  let cornerSig = 'empty';
+  let cornerHTML = '';
   if (lvl.kind === 'group') {
     const cls = state.groupHandCount <= 4 ? 'is-win' : state.groupHandCount <= 6 ? 'is-better' : '';
     const mood = state.groupHandCount <= 4 ? '稳赢！' : state.groupHandCount <= 6 ? '好转！' : '难赢';
-    dom.cornerRight.innerHTML = `<div class="hand-count-meter tabular ${cls}${activeSpotlight === 'meter' ? ' is-spotlight' : ''}">当前：${state.groupHandCount} 次出完（${mood}）</div>`;
+    cornerSig = `group:${state.groupHandCount}:${activeSpotlight === 'meter'}`;
+    cornerHTML = `<div class="hand-count-meter tabular ${cls}${activeSpotlight === 'meter' ? ' is-spotlight' : ''}">当前：${state.groupHandCount} 次出完（${mood}）</div>`;
   } else if ((lvl.kind === 'play' || lvl.kind === 'tribute') && lvl.steps.length > 1) {
-    dom.cornerRight.innerHTML = `<span class="act-badge tabular">步骤 ${state.stepIdx + 1} / ${lvl.steps.length}</span>`;
-  } else {
-    dom.cornerRight.innerHTML = '';
+    cornerSig = `step:${state.stepIdx}:${lvl.steps.length}`;
+    cornerHTML = `<span class="act-badge tabular">步骤 ${state.stepIdx + 1} / ${lvl.steps.length}</span>`;
+  }
+  if (lastRenderSig.cornerRight !== cornerSig) {
+    lastRenderSig.cornerRight = cornerSig;
+    dom.cornerRight.innerHTML = cornerHTML;
   }
 
   // 冲击横幅
@@ -691,7 +837,7 @@ function renderBoard() {
   } else if (lvl.kind === 'tribute') {
     renderTributeLevel(lvl, handCardSize, centerCardSize, isCompactViewport, activeSpotlight, spotLabel, coach, preview);
   } else if (lvl.kind === 'group') {
-    renderGroupLevel(lvl, coach, preview);
+    renderGroupLevel(lvl, isCompactViewport, coach, preview);
   } else if (lvl.kind === 'memory') {
     renderMemoryLevel(lvl, centerCardSize);
   }
@@ -712,18 +858,20 @@ function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile, spotlight,
   const blocked = isBlockingModalOpen();
   const seats = step.seats;
 
-  renderSeat(dom.seatTop, seats.top, {
+  dom.tableMidRow.classList.remove('is-solo-center');
+
+  renderSeat(dom.seatTop, 'seatTop', seats.top, {
     isAlly: true,
     spotlight: spotlight === 'seat-top',
     spotlightLabel: spotLabel,
     overrideBubble: rp?.partnerBubble || '',
   });
-  renderSeat(dom.seatLeft, seats.left, {
+  renderSeat(dom.seatLeft, 'seatLeft', seats.left, {
     spotlight: spotlight === 'seat-left',
     spotlightLabel: spotLabel,
     overrideBubble: rp && rp.seat === 'left' ? rp.bubble : '',
   });
-  renderSeat(dom.seatRight, seats.right, {
+  renderSeat(dom.seatRight, 'seatRight', seats.right, {
     spotlight: spotlight === 'seat-right',
     spotlightLabel: spotLabel,
     overrideBubble: rp && rp.seat === 'right' ? rp.bubble : '',
@@ -733,8 +881,19 @@ function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile, spotlight,
     ? { label: rp.label, cards: rp.cards || [], from: rp.seat }
     : state.centerPlayOverride || step.center;
 
-  dom.centerContent.innerHTML = `
-    <span class="center-play-label">${centerData.label}</span>
+  const centerSig = JSON.stringify({
+    kind: 'play',
+    lvl: lvl.id,
+    step: state.stepIdx,
+    isMobile,
+    centerCardSize,
+    hideBadges,
+    centerData,
+  });
+
+  setCenterHTMLIfChanged(
+    centerSig,
+    `<span class="center-play-label">${centerData.label}</span>
     ${
       centerData.cards && centerData.cards.length
         ? renderCardRowHTML(centerData.cards, {
@@ -746,8 +905,8 @@ function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile, spotlight,
             morphMap: centerData.morphMap || {},
           })
         : ''
-    }
-  `;
+    }`,
+  );
 
   const guided = new Set(step.guidedIndices || []);
   if (state.rescueActive && Array.isArray(step.expectedSolution)) {
@@ -760,23 +919,24 @@ function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile, spotlight,
 
   const showCardPointer = !blocked && !state.busy && !rp && state.playedIndices.size === 0 ? coach.pointerCardIndex : -1;
 
-  dom.handTray.innerHTML = visibleHand.length
-    ? renderCardRowHTML(visibleHand, {
-        level: lvl.level,
-        size: handCardSize,
-        hideLevelBadges: hideBadges,
-        fan: visibleHand.length >= 7 || (isMobile && visibleHand.length >= 6),
-        fanDense: visibleHand.length >= 10,
-        interactive: !rp,
-        selectedIndices: rp ? new Set() : state.selected,
-        guidedIndices: rp || state.playedIndices.size > 0 ? new Set() : guided,
-        dimNonGuided: !rp && state.playedIndices.size === 0 && ((step.guidedIndices && step.guidedIndices.length > 0) || step.guidePass),
-        wiggleIndices: state.wiggle,
-        flashHand: state.flashHand,
-        pointerIndex: showCardPointer,
-        pointerLabel: coach.pointerCardLabel || '点我选中',
-      })
-    : '<span class="center-play-label">手牌已全部出完！</span>';
+  renderHandTray(
+    visibleHand,
+    {
+      level: lvl.level,
+      size: handCardSize,
+      hideLevelBadges: hideBadges,
+      fan: visibleHand.length >= 7 || (isMobile && visibleHand.length >= 6),
+      fanDense: visibleHand.length >= 10,
+      interactive: !rp,
+      selectedIndices: rp ? new Set() : state.selected,
+      guidedIndices: rp || state.playedIndices.size > 0 ? new Set() : guided,
+      dimNonGuided: !rp && state.playedIndices.size === 0 && ((step.guidedIndices && step.guidedIndices.length > 0) || step.guidePass),
+      wiggleIndices: state.wiggle,
+      flashHand: state.flashHand,
+    },
+    showCardPointer,
+    coach.pointerCardLabel || '点我选中',
+  );
 
   if (rp) {
     dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-retry" data-action="retry-step">↺ 换一招试试</button>`;
@@ -812,32 +972,56 @@ function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile, spotlig
   const rp = state.replayState;
   const blocked = isBlockingModalOpen();
 
-  renderSeat(dom.seatTop, step.seats.top, { isAlly: true });
-  renderSeat(dom.seatLeft, step.seats.left, {
+  dom.tableMidRow.classList.remove('is-solo-center');
+
+  renderSeat(dom.seatTop, 'seatTop', step.seats.top, { isAlly: true });
+  renderSeat(dom.seatLeft, 'seatLeft', step.seats.left, {
     spotlight: spotlight === 'seat-left',
     spotlightLabel: spotLabel,
     overrideBubble: rp && rp.seat === 'left' ? rp.bubble : '',
   });
-  renderSeat(dom.seatRight, step.seats.right, {});
+  renderSeat(dom.seatRight, 'seatRight', step.seats.right, {});
 
   const hand = state.tributeHandOverride || step.hand;
 
   if (step.mode === 'anti') {
+    const showAntiPtr = !blocked && !state.busy && coach.pointerButton === 'anti-tribute';
+    const antiSig = JSON.stringify({
+      kind: 'tribute-anti',
+      lvl: lvl.id,
+      step: state.stepIdx,
+      busy: state.busy,
+      showAntiPtr,
+      centerPlayOverride: state.centerPlayOverride,
+      centerCardSize,
+    });
     const antiBtn = wrapWithPointer(
       `<button type="button" class="anti-tribute-btn" data-action="anti-tribute" ${state.busy ? 'disabled' : ''}>双大王免交！</button>`,
-      !blocked && !state.busy && coach.pointerButton === 'anti-tribute',
+      showAntiPtr,
       coach.pointerBtnLabel || '点这里免交！',
     );
-    dom.centerContent.innerHTML = state.centerPlayOverride
-      ? `<span class="center-play-label">${state.centerPlayOverride.label}</span>${renderCardRowHTML(state.centerPlayOverride.cards, { level: lvl.level, size: centerCardSize, flyFrom: 'bottom' })}`
-      : antiBtn;
+    setCenterHTMLIfChanged(
+      antiSig,
+      state.centerPlayOverride
+        ? `<span class="center-play-label">${state.centerPlayOverride.label}</span>${renderCardRowHTML(state.centerPlayOverride.cards, { level: lvl.level, size: centerCardSize, flyFrom: 'bottom' })}`
+        : antiBtn,
+    );
   } else {
     const defaultLabel = step.mode === 'pay' ? '挑出除万能 ♥6 外的最大单牌交给对手' : '挑 1 张 ≤10 的小牌还回去（避开 5 和 10）';
     const centerData = rp
       ? { label: rp.label, cards: rp.cards || [], from: rp.seat }
       : state.centerPlayOverride || { label: defaultLabel, cards: [] };
-    dom.centerContent.innerHTML = `
-      <span class="center-play-label">${centerData.label}</span>
+    const centerSig = JSON.stringify({
+      kind: 'tribute',
+      lvl: lvl.id,
+      step: state.stepIdx,
+      isMobile,
+      centerCardSize,
+      centerData,
+    });
+    setCenterHTMLIfChanged(
+      centerSig,
+      `<span class="center-play-label">${centerData.label}</span>
       ${
         centerData.cards.length
           ? renderCardRowHTML(centerData.cards, {
@@ -847,8 +1031,8 @@ function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile, spotlig
               flyFrom: centerData.from || 'bottom',
             })
           : ''
-      }
-    `;
+      }`,
+    );
   }
 
   const exemptSet = new Set();
@@ -863,19 +1047,22 @@ function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile, spotlig
     getTargetIndices(hand, step.expectedSolution).forEach((i) => guided.add(i));
   }
 
-  dom.handTray.innerHTML = renderCardRowHTML(hand, {
-    level: lvl.level,
-    size: handCardSize,
-    fan: isMobile && hand.length >= 6,
-    interactive: !rp && (step.mode === 'pay' || step.mode === 'return'),
-    selectedIndices: rp ? new Set() : state.selected,
-    guidedIndices: rp ? new Set() : guided,
-    exemptIndices: exemptSet,
-    wiggleIndices: state.wiggle,
-    flashHand: state.flashHand,
-    pointerIndex: !blocked && !state.busy && !rp ? coach.pointerCardIndex : -1,
-    pointerLabel: coach.pointerCardLabel || '点我选中',
-  });
+  renderHandTray(
+    hand,
+    {
+      level: lvl.level,
+      size: handCardSize,
+      fan: isMobile && hand.length >= 6,
+      interactive: !rp && (step.mode === 'pay' || step.mode === 'return'),
+      selectedIndices: rp ? new Set() : state.selected,
+      guidedIndices: rp ? new Set() : guided,
+      exemptIndices: exemptSet,
+      wiggleIndices: state.wiggle,
+      flashHand: state.flashHand,
+    },
+    !blocked && !state.busy && !rp ? coach.pointerCardIndex : -1,
+    coach.pointerCardLabel || '点我选中',
+  );
 
   if (rp) {
     dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-retry" data-action="retry-step">↺ 换一招试试</button>`;
@@ -899,13 +1086,22 @@ function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile, spotlig
   }
 }
 
-function renderGroupLevel(lvl, coach, preview) {
+function renderGroupLevel(lvl, isMobile, coach, preview) {
   const step = currentStep();
   const blocked = isBlockingModalOpen();
-  renderSeat(dom.seatTop, { name: '理牌助手', count: state.groupRemaining.length, badge: `已合 ${state.groupCollected.length}/3 组`, badgeTone: 'gold', bubble: '把散牌合拢，出牌次数越少越稳赢！' }, { isAlly: true });
-  renderSeat(dom.seatLeft, null);
-  renderSeat(dom.seatRight, null);
 
+  dom.tableMidRow.classList.add('is-solo-center');
+
+  renderSeat(
+    dom.seatTop,
+    'seatTop',
+    { name: '理牌助手', count: state.groupRemaining.length, badge: `已合 ${state.groupCollected.length}/3 组`, badgeTone: 'gold', bubble: '把散牌合拢，出牌次数越少越稳赢！' },
+    { isAlly: true },
+  );
+  renderSeat(dom.seatLeft, 'seatLeft', null);
+  renderSeat(dom.seatRight, 'seatRight', null);
+
+  const centerSig = JSON.stringify({ kind: 'group', collected: state.groupCollected });
   const slotsHTML = state.groupCollected.length
     ? `<div class="grouped-slots">${state.groupCollected
         .map(
@@ -917,24 +1113,29 @@ function renderGroupLevel(lvl, coach, preview) {
         .join('')}</div>`
     : `<span class="center-play-label">把下面发金光的牌合成一组，看右上角出牌次数跳变！</span>`;
 
-  dom.centerContent.innerHTML = slotsHTML;
+  setCenterHTMLIfChanged(centerSig, slotsHTML);
 
   const guided = new Set(getTargetIndices(state.groupRemaining, step.targetCodes));
+  const useSplitRows = isMobile && state.groupRemaining.length >= 12;
 
-  dom.handTray.innerHTML = renderCardRowHTML(state.groupRemaining, {
-    level: lvl.level,
-    size: state.groupRemaining.length >= 13 ? 'sm' : 'md',
-    fan: true,
-    fanDense: state.groupRemaining.length >= 10,
-    interactive: true,
-    selectedIndices: state.selected,
-    guidedIndices: guided,
-    dimNonGuided: true,
-    wiggleIndices: state.wiggle,
-    flashHand: state.flashHand,
-    pointerIndex: !blocked && !state.busy ? coach.pointerCardIndex : -1,
-    pointerLabel: coach.pointerCardLabel || '点我选中',
-  });
+  renderHandTray(
+    state.groupRemaining,
+    {
+      level: lvl.level,
+      size: state.groupRemaining.length >= 12 ? 'sm' : 'md',
+      fan: !useSplitRows,
+      fanDense: !useSplitRows && state.groupRemaining.length >= 10,
+      splitRows: useSplitRows,
+      interactive: true,
+      selectedIndices: state.selected,
+      guidedIndices: guided,
+      dimNonGuided: true,
+      wiggleIndices: state.wiggle,
+      flashHand: state.flashHand,
+    },
+    !blocked && !state.busy ? coach.pointerCardIndex : -1,
+    coach.pointerCardLabel || '点我选中',
+  );
 
   const hasCards = state.selected.size > 0;
   const mergeBtn = wrapWithPointer(
@@ -950,24 +1151,32 @@ function renderGroupLevel(lvl, coach, preview) {
 }
 
 function renderMemoryLevel(lvl, centerCardSize) {
-  renderSeat(dom.seatTop, { name: '队友', bubble: state.memPhase === 'playing' ? '只数大王和红桃 6！' : '凭印象点选答案！' }, { isAlly: true });
-  renderSeat(dom.seatLeft, { name: '左边对手' });
-  renderSeat(dom.seatRight, { name: '右边对手' });
+  const isQuiz = state.memPhase === 'quiz';
+  dom.tableMidRow.classList.toggle('is-solo-center', isQuiz);
 
-  if (state.memPhase === 'playing') {
+  renderSeat(dom.seatTop, 'seatTop', { name: '队友', bubble: isQuiz ? '凭印象点选答案！' : '只数大王和红桃 6！' }, { isAlly: true });
+  renderSeat(dom.seatLeft, 'seatLeft', isQuiz ? null : { name: '左边对手' });
+  renderSeat(dom.seatRight, 'seatRight', isQuiz ? null : { name: '右边对手' });
+
+  lastRenderSig.handKey = '';
+
+  if (!isQuiz) {
     const r = lvl.rounds[state.memRoundIdx];
-    dom.centerContent.innerHTML = `
-      <span class="center-play-label">${r.label}</span>
+    const centerSig = JSON.stringify({ kind: 'mem-play', round: state.memRoundIdx, centerCardSize });
+    setCenterHTMLIfChanged(
+      centerSig,
+      `<span class="center-play-label">${r.label}</span>
       ${renderCardRowHTML(r.cards, {
         level: lvl.level,
         size: centerCardSize,
         flyFrom: r.actor,
         morphMap: r.morphMap || {},
-      })}
-    `;
+      })}`,
+    );
     dom.handTray.innerHTML = `<span class="center-play-label">紧盯飞过的大王与红桃 6… 播完立刻作答</span>`;
     dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-secondary" data-action="mem-skip">记好了，直接答题</button>`;
   } else {
+    const centerSig = JSON.stringify({ kind: 'mem-quiz', answers: state.memAnswers });
     const qHTML = lvl.questions
       .map((q) => {
         const picked = state.memAnswers[q.id];
@@ -992,7 +1201,7 @@ function renderMemoryLevel(lvl, centerCardSize) {
       })
       .join('');
 
-    dom.centerContent.innerHTML = `<div class="memory-quiz-row">${qHTML}</div>`;
+    setCenterHTMLIfChanged(centerSig, `<div class="memory-quiz-row">${qHTML}</div>`);
     dom.handTray.innerHTML = '';
     dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-secondary" data-action="mem-replay">重放 3 轮</button>`;
   }
@@ -1369,6 +1578,7 @@ function bindEvents(drawers) {
   });
 
   dom.btnWelcome.addEventListener('click', () => {
+    state.welcomeOpenedManually = true;
     state.welcomeOpen = true;
     sound.playSelect();
     renderBoard();
@@ -1385,8 +1595,12 @@ function bindEvents(drawers) {
     if (e.target.closest('#btn-welcome-start')) {
       save.welcomed = true;
       persistSave(save);
+      const wasManual = state.welcomeOpenedManually;
+      state.welcomeOpenedManually = false;
       state.welcomeOpen = false;
-      state.briefingOpen = true;
+      if (!wasManual && !state.clearModalOpen) {
+        state.briefingOpen = true;
+      }
       sound.playSuccess();
       renderBoard();
     }
@@ -1573,8 +1787,24 @@ function bindEvents(drawers) {
   let resizeTimer = null;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
-    resizeTimer = setTimeout(() => renderBoard(), 120);
+    resizeTimer = setTimeout(() => renderBoard(), 80);
   });
+
+  if (typeof window.matchMedia === 'function') {
+    const mq = window.matchMedia('(max-width: 720px)');
+    const onMqChange = () => renderBoard();
+    if (mq.addEventListener) mq.addEventListener('change', onMqChange);
+    else if (mq.addListener) mq.addListener(onMqChange);
+  }
+
+  if (typeof ResizeObserver === 'function') {
+    const ro = new ResizeObserver(() => {
+      if (pointerState.idx >= 0 && pointerState.label) {
+        positionHandPointer(pointerState.idx, pointerState.label);
+      }
+    });
+    ro.observe(dom.handTray);
+  }
 }
 
 function bootstrap() {
