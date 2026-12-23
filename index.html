@@ -2,527 +2,134 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta name="description" content="面向科研人员、研究生与高校师生的交互式掼蛋速成网站：三分钟打通最小闭环、完整规则比大小实验室、实战心法与全真演练场。">
-  <title>掼蛋速成指南 · 十分钟从零上手到稳赢牌桌</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="description" content="十关沉浸式掼蛋交互牌桌教学：零长篇文字，亲手出牌十分钟学会级牌、逢人配、炸弹层级、理牌记牌与过 A 决战。">
+  <title>掼蛋速成牌桌 · 十关沉浸上手</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <link rel="stylesheet" href="./styles/tokens.css">
-  <link rel="stylesheet" href="./styles/base.css">
   <link rel="stylesheet" href="./styles/cards.css">
-  <link rel="stylesheet" href="./styles/modules.css">
+  <link rel="stylesheet" href="./styles/game.css">
 </head>
 <body>
-  <header class="site-header">
-    <div class="container header-inner">
-      <a class="brand" href="#top">
-        <img class="brand-mark" src="./assets/favicon.svg" alt="" width="28" height="28">
-        <span class="brand-text">掼蛋速成指南</span>
-      </a>
-
-      <nav class="site-nav" aria-label="学习阶段导航">
-        <a class="nav-link is-active" href="#stage-1" data-nav-target="stage-1">一、三分钟上手</a>
-        <a class="nav-link" href="#stage-2" data-nav-target="stage-2">二、牌型与规则</a>
-        <a class="nav-link" href="#stage-3" data-nav-target="stage-3">三、套路与心法</a>
-        <a class="nav-link" href="#stage-4" data-nav-target="stage-4">四、实战演练</a>
-        <a class="nav-link" href="#cheat-sheet" data-nav-target="cheat-sheet">实桌速查卡</a>
-      </nav>
-
-      <div class="progress-pill tabular" aria-live="polite">
-        <span id="global-progress-text">已掌握 0 / 18</span>
-        <span class="progress-bar-track" aria-hidden="true">
-          <span id="global-progress-fill" class="progress-bar-fill"></span>
-        </span>
+  <div class="app-shell">
+    <!-- 顶部极简暖象牙 HUD -->
+    <header class="top-hud">
+      <div class="hud-left">
+        <a class="hud-brand" href="#play" id="hud-brand-link" aria-label="掼蛋速成牌桌">
+          <img src="./assets/favicon.svg" alt="" width="26" height="26">
+        </a>
+        <div class="level-menu-wrap">
+          <button type="button" class="hud-level-pill" id="level-menu-btn" aria-expanded="false" aria-haspopup="true">
+            <span class="tabular" id="hud-level-num">第 1/10 关</span>
+            <span class="hud-level-sep" aria-hidden="true">·</span>
+            <span id="hud-level-title">对面是队友</span>
+            <svg class="hud-chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
+              <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+            </svg>
+          </button>
+          <div class="level-dropdown" id="level-dropdown" hidden role="menu"></div>
+        </div>
       </div>
+
+      <nav class="hud-dots" id="hud-dots" aria-label="十关战役进度"></nav>
+
+      <div class="hud-right">
+        <button type="button" class="hud-pill" id="btn-sound" aria-pressed="true" title="开关牌桌音效">
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+            <path d="M3.5 7.5h3l4.5-3.5v12L6.5 12.5h-3z" fill="currentColor"/>
+            <path id="sound-wave-path" d="M13.8 7.2a4 4 0 0 1 0 5.6M16 5a7 7 0 0 1 0 10" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="hud-pill-label" id="sound-label">音效</span>
+        </button>
+        <button type="button" class="hud-pill" id="btn-open-sandbox" title="自由配牌比大小">
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+            <rect x="3" y="3.5" width="9" height="13" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M12 6h3.2A1.8 1.8 0 0 1 17 7.8v8.4a1.8 1.8 0 0 1-1.8 1.8H9.8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="hud-pill-label">自由试牌</span>
+        </button>
+        <button type="button" class="hud-pill" id="btn-open-cheat" title="一页视觉速查图解">
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+            <rect x="3.5" y="3" width="13" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M6.5 7h7M6.5 10.5h7M6.5 14h4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+          </svg>
+          <span class="hud-pill-label">1页图解</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- 全视口沉浸式四人牌桌 -->
+    <main class="table-stage-wrap">
+      <section class="felt-board" id="felt-board" aria-label="四人掼蛋互动牌桌">
+        <!-- 左上角级牌牌匾 & 右上角理牌手数计数器 -->
+        <div class="board-corner-left">
+          <div class="level-plaque" id="level-plaque">
+            <span class="plaque-rank tabular" id="plaque-rank">打 2</span>
+            <span class="plaque-wild" id="plaque-wild">♥2 万能</span>
+          </div>
+          <span class="act-badge" id="act-badge">第一幕 · 抓主要矛盾</span>
+        </div>
+
+        <div class="board-corner-right" id="board-corner-right"></div>
+
+        <!-- 上方座位：队友 -->
+        <div class="seat-slot seat-top" id="seat-top"></div>
+
+        <!-- 中央对战区：左（上家） + 中（桌面出牌与特效） + 右（下家） -->
+        <div class="table-mid-row">
+          <div class="seat-slot seat-left" id="seat-left"></div>
+
+          <div class="center-arena" id="center-arena">
+            <div class="impact-banner" id="impact-banner" hidden aria-live="assertive"></div>
+            <div class="center-content" id="center-content"></div>
+          </div>
+
+          <div class="seat-slot seat-right" id="seat-right"></div>
+        </div>
+
+        <!-- 底部玩家区：极简引导提示 + 手牌 + 大号操作条 -->
+        <div class="player-dock" id="player-dock">
+          <div class="prompt-rail">
+            <div class="prompt-pill" id="prompt-pill" aria-live="polite"></div>
+          </div>
+          <div class="hand-tray" id="hand-tray"></div>
+          <div class="action-bar" id="action-bar"></div>
+        </div>
+
+        <!-- 过关庆典 / 通关证浮层 -->
+        <div class="clear-backdrop" id="clear-overlay" hidden>
+          <div class="confetti-layer" id="confetti-layer" aria-hidden="true"></div>
+          <div class="clear-card" id="clear-card" role="dialog" aria-modal="true"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <!-- 侧滑抽屉：自由试牌 & 1页图解 -->
+  <div class="drawer-backdrop" id="drawer-backdrop" hidden></div>
+
+  <aside class="side-drawer" id="drawer-sandbox" hidden aria-label="自由试牌规则实验室">
+    <div class="drawer-head">
+      <div class="drawer-title-group">
+        <h2>自由试牌</h2>
+        <select id="sb-level-select" class="drawer-select" aria-label="当前级牌"></select>
+      </div>
+      <button type="button" class="drawer-close" data-close-drawer aria-label="关闭抽屉">✕</button>
     </div>
-  </header>
+    <div class="drawer-body" id="sandbox-drawer-body"></div>
+  </aside>
 
-  <main id="top">
-    <!-- 首屏 Hero 与即时交互牌桌 -->
-    <section class="hero-section">
-      <div class="container hero-grid">
-        <div>
-          <h1 class="hero-title">十分钟上手掼蛋，<br>从零基础到自信上桌</h1>
-          <p class="hero-lead">
-            按“先抓主要矛盾、立刻打通小闭环、再细分全规则、最后实战闯关”的顺序编排。实验室聚会与学术会议茶歇前刷完四关，马上读懂级牌、逢人配与团队配合。
-          </p>
-          <div class="hero-actions">
-            <a class="btn btn-primary" href="#stage-1">开始三分钟上手</a>
-            <a class="btn btn-secondary" href="#stage-4">直接去实战演练</a>
-          </div>
-          <div class="path-steps">
-            <a class="path-step-link" href="#stage-1">
-              <span class="path-num tabular">1</span>
-              <span>
-                <span class="path-step-title">三分钟打通最小闭环</span>
-                <span class="path-step-desc">团队接力、级牌逢人配、三手实战</span>
-              </span>
-            </a>
-            <a class="path-step-link" href="#stage-2">
-              <span class="path-num tabular">2</span>
-              <span>
-                <span class="path-step-title">全牌型与规则实验室</span>
-                <span class="path-step-desc">十一种牌型、自由比大小、进还贡</span>
-              </span>
-            </a>
-            <a class="path-step-link" href="#stage-3">
-              <span class="path-num tabular">3</span>
-              <span>
-                <span class="path-step-title">套路心法与降维记牌</span>
-                <span class="path-step-desc">压缩手数、控牌口诀、互动记牌</span>
-              </span>
-            </a>
-            <a class="path-step-link" href="#stage-4">
-              <span class="path-num tabular">4</span>
-              <span>
-                <span class="path-step-title">七关全真实战演练场</span>
-                <span class="path-step-desc">选牌实战、残局送对家、过 A 决胜</span>
-              </span>
-            </a>
-          </div>
-        </div>
-
-        <div class="felt-table">
-          <div class="felt-head">
-            <span class="felt-title">先摸一把：掼蛋为什么上头？</span>
-            <span class="felt-pill tabular" id="hero-teaser-level">当前打 5 · ♥5 为逢人配</span>
-          </div>
-          <div class="hero-teaser-stage" id="hero-teaser-cards"></div>
-          <p class="hero-teaser-caption" id="hero-teaser-caption"></p>
-          <div class="hero-teaser-controls" id="hero-teaser-controls"></div>
-        </div>
+  <aside class="side-drawer" id="drawer-cheat" hidden aria-label="一页视觉速查图解">
+    <div class="drawer-head">
+      <div class="drawer-title-group">
+        <h2>1页图解</h2>
+        <span class="drawer-sub">全图少字 · 实桌秒查</span>
       </div>
-    </section>
-
-    <!-- 第一关：三分钟抓主要矛盾 · 打通最小闭环 -->
-    <section id="stage-1" class="stage-section">
-      <div class="container">
-        <div class="stage-header">
-          <div class="stage-title-group">
-            <h2 class="stage-title">第一关：三分钟抓主要矛盾，打通最小闭环</h2>
-            <p class="stage-desc">先记住真正决定一局输赢的三个核心机制，马上进牌桌亲手打完三手完整闭环，再展开细节规则。</p>
-          </div>
-          <span class="stage-status tabular" id="status-stage-1">待完成 0 / 3</span>
-        </div>
-
-        <div class="pillars-grid">
-          <!-- 1.1 团队接力赛 -->
-          <article class="panel">
-            <div class="panel-head">
-              <div>
-                <h3 class="panel-title">1. 双人团队接力赛</h3>
-                <p class="panel-sub">四人对坐、两副牌共 108 张（每人 27 张），坐在你对面的是战友。目标是一起尽快跑完升级，最终打过 A。</p>
-              </div>
-            </div>
-            <div class="segmented" id="team-outcome-tabs" role="tablist" aria-label="切换名次与升级结果"></div>
-            <div class="four-seat-diagram" id="team-table-diagram"></div>
-            <div class="feedback-box" id="team-outcome-explain"></div>
-          </article>
-
-          <!-- 1.2 级牌与逢人配 -->
-          <article class="panel">
-            <div class="panel-head">
-              <div>
-                <h3 class="panel-title">2. 掼蛋之魂：级牌与红桃逢人配</h3>
-                <p class="panel-sub">每局打几，那个点数的 8 张牌就成为「级牌」，其中 2 张红桃级牌升级为万能百搭「逢人配」。</p>
-              </div>
-            </div>
-            <div class="level-picker-strip" id="stage1-level-picker" aria-label="选择当前打几"></div>
-            <div class="rank-order-strip" id="stage1-rank-strip" aria-live="polite"></div>
-            <div class="wild-demo-box">
-              <div class="segmented" id="wild-demo-tabs" role="tablist" aria-label="逢人配变身示例"></div>
-              <div class="wild-demo-stage" id="wild-demo-stage"></div>
-              <p class="panel-sub" id="wild-demo-note" style="margin-top: 10px;"></p>
-            </div>
-          </article>
-        </div>
-
-        <!-- 1.3 压制铁律 -->
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">3. 压制铁律：同型管上，炸弹掀桌</h3>
-              <p class="panel-sub">常规牌型必须同型更大才能压制；一旦出炸弹就能强行打断。点击下方每一层查看真实牌例与压制边界。</p>
-            </div>
-            <span class="tag tag-jade">口诀：4炸 &lt; 5炸 &lt; 同花顺 &lt; 6炸+ &lt; 天王炸</span>
-          </div>
-          <div class="bomb-pyramid" id="bomb-pyramid"></div>
-          <div class="pyramid-detail" id="bomb-pyramid-detail"></div>
-        </article>
-
-        <!-- 1.4 立刻正反馈：三手微型实战闭环 -->
-        <article class="panel" style="padding: 0; border: none; background: transparent; box-shadow: none;">
-          <div class="felt-table" id="mini-loop-panel">
-            <div class="mini-loop-bar">
-              <div>
-                <h3 class="felt-title" style="font-size: 19px;">立刻上手：你的第一局三手微型实战</h3>
-                <p style="font-size: 13.5px; color: var(--table-text-muted); margin-top: 3px;">当前打 5（♥5 为逢人配），点击手牌真实打出，体验管牌、逢人配同花顺与送对家双下的完整闭环。</p>
-              </div>
-              <div class="mini-turn-steps" id="mini-turn-steps"></div>
-            </div>
-
-            <div class="table-partner-row">
-              <div class="table-partner-box" id="mini-partner-box"></div>
-            </div>
-
-            <div class="table-arena">
-              <div class="table-opponent-box">
-                <div style="font-weight: 600; margin-bottom: 4px;">上家（对手）</div>
-                <div style="font-size: 12px; color: var(--table-text-muted);" id="mini-left-status">余牌 9 张</div>
-              </div>
-
-              <div class="table-center-play" id="mini-center-play"></div>
-
-              <div class="table-opponent-box">
-                <div style="font-weight: 600; margin-bottom: 4px;">下家（对手）</div>
-                <div style="font-size: 12px; color: var(--table-text-muted);" id="mini-right-status">余牌 8 张</div>
-              </div>
-            </div>
-
-            <div class="player-hand-dock">
-              <div class="hand-dock-top">
-                <span style="font-size: 14px; font-weight: 600;">你的手牌（点击选牌，再点出牌）</span>
-                <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-table btn-sm" id="mini-clear-btn">取消选牌</button>
-                  <button type="button" class="btn btn-table-primary btn-sm" id="mini-play-btn">打出选中牌</button>
-                  <button type="button" class="btn btn-table btn-sm" id="mini-restart-btn">重打本局</button>
-                </div>
-              </div>
-              <div id="mini-hand-cards"></div>
-              <div class="hand-feedback-dark" id="mini-feedback" aria-live="polite"></div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- 第二关：再细分 · 完整牌型图鉴与交互规则实验室 -->
-    <section id="stage-2" class="stage-section">
-      <div class="container">
-        <div class="stage-header">
-          <div class="stage-title-group">
-            <h2 class="stage-title">第二关：完整牌型图鉴与交互规则实验室</h2>
-            <p class="stage-desc">打通主干之后，一次扫清十一种合法牌型、逢人配边界、六大新手踩坑点、升级过 A 铁律与进还贡流程。</p>
-          </div>
-          <span class="stage-status tabular" id="status-stage-2">待完成 0 / 3</span>
-        </div>
-
-        <!-- 2.1 十一种合法牌型图鉴 -->
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">1. 十一种合法牌型可视化图鉴</h3>
-              <p class="panel-sub">遵循国家体育总局《竞技掼蛋竞赛规则》，全部牌例以当前打 5 展示。</p>
-            </div>
-            <div class="segmented" id="catalog-filter-tabs" role="tablist" aria-label="按类别筛选牌型">
-              <button type="button" class="seg-btn is-active" data-filter="all">全部（11 种）</button>
-              <button type="button" class="seg-btn" data-filter="normal">常规牌型（7 种）</button>
-              <button type="button" class="seg-btn" data-filter="bomb">炸弹系列（4 级）</button>
-            </div>
-          </div>
-          <div class="hand-catalog-grid" id="hand-catalog-grid"></div>
-        </article>
-
-        <!-- 2.2 规则实验室：自由比大小与配牌沙盒 -->
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">2. 自由比大小与配牌规则沙盒</h3>
-              <p class="panel-sub">加载经典边界对决，或点击左右任一牌组手动加减扑克牌，由内置规则引擎实时裁决大小与逢人配最优变身。</p>
-            </div>
-            <div style="display: flex; align-items: center; gap: 8px;">
-              <label for="sandbox-level-select" style="font-size: 13px; color: var(--ink-secondary); font-weight: 500;">当前级牌</label>
-              <select id="sandbox-level-select" class="btn btn-secondary btn-sm" aria-label="选择沙盒当前级牌"></select>
-            </div>
-          </div>
-
-          <div class="sandbox-presets" id="sandbox-presets"></div>
-
-          <div class="sandbox-bays">
-            <div class="sandbox-bay is-editing" id="sandbox-bay-left" data-side="left">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <span style="font-weight: 600; font-size: 15px;">左手牌组</span>
-                <div style="display: flex; gap: 6px;">
-                  <button type="button" class="btn btn-secondary btn-sm" data-edit-side="left">往这里添牌</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-clear-side="left">清空</button>
-                </div>
-              </div>
-              <div class="bay-cards-zone" id="sandbox-cards-left"></div>
-              <div class="bay-verdict" id="sandbox-verdict-left"></div>
-            </div>
-
-            <div class="sandbox-bay" id="sandbox-bay-right" data-side="right">
-              <div style="display: flex; align-items: center; justify-content: space-between; gap: 8px;">
-                <span style="font-weight: 600; font-size: 15px;">右手牌组</span>
-                <div style="display: flex; gap: 6px;">
-                  <button type="button" class="btn btn-secondary btn-sm" data-edit-side="right">往这里添牌</button>
-                  <button type="button" class="btn btn-ghost btn-sm" data-clear-side="right">清空</button>
-                </div>
-              </div>
-              <div class="bay-cards-zone" id="sandbox-cards-right"></div>
-              <div class="bay-verdict" id="sandbox-verdict-right"></div>
-            </div>
-          </div>
-
-          <div class="feedback-box" id="sandbox-result-banner" aria-live="polite"></div>
-
-          <div class="deck-picker">
-            <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;">
-              <span style="font-size: 13.5px; font-weight: 600;" id="deck-picker-target-label">点击牌面添加到「左手牌组」（点击上方已选扑克牌即可移出；遵循两副牌同花同点最多 2 张限制）</span>
-            </div>
-            <div id="sandbox-deck-grid"></div>
-          </div>
-        </article>
-
-        <!-- 2.3 新手六大高频踩坑对比卡 -->
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">3. 新手六大高频踩坑对比卡</h3>
-              <p class="panel-sub">把斗地主或扑克习惯直接套进掼蛋最容易在这六个地方出岔子，左右一眼分清对错。</p>
-            </div>
-          </div>
-          <div class="pitfalls-grid" id="pitfalls-grid"></div>
-        </article>
-
-        <!-- 2.4 升级轨道与过 A 铁律 -->
-        <article class="panel">
-          <div class="panel-head">
-            <div>
-              <h3 class="panel-title">4. 升级轨道与“过 A”铁律模拟器</h3>
-              <p class="panel-sub">从 2 逐级向上冲刺，不可直接飞过 A；打 A 局必须拿头游且队友不垫底才算胜出，连续三次不过 A 退回打 2。</p>
-            </div>
-            <div style="display: flex; flex-wrap: wrap; gap: 8px;">
-              <button type="button" class="btn btn-primary btn-sm" data-ladder-action="2">模拟双下 (+3)</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-ladder-action="3">模拟单下 (+2)</button>
-              <button type="button" class="btn btn-secondary btn-sm" data-ladder-action="4">模拟保级 (+1)</button>
-              <button type="button" class="btn btn-secondary btn-sm" id="ladder-jump-a">直达打 A 局</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="ladder-reset">重置到 2</button>
-            </div>
-          </div>
-          <div class="ladder-track" id="ladder-track"></div>
-          <div class="feedback-box" id="ladder-feedback" aria-live="polite"></div>
-        </article>
-
-        <!-- 2.5 进贡 / 还贡 / 抗贡交互模拟器 -->
-        <article class="panel" style="padding: 0; border: none; background: transparent; box-shadow: none;">
-          <div class="felt-table">
-            <div class="felt-head">
-              <div>
-                <h3 class="felt-title" style="font-size: 19px;">5. 进贡、还贡与抗贡交互桌台</h3>
-                <p style="font-size: 13.5px; color: var(--table-text-muted); margin-top: 3px;">当前局打 6（♥6 为逢人配，免于进贡）。切换三种局面，亲手点选一张 ≤10 的非级牌完成还贡并查看先出权。</p>
-              </div>
-              <div class="segmented is-on-felt" id="tribute-mode-tabs"></div>
-            </div>
-            <div id="tribute-stage"></div>
-          </div>
-        </article>
-      </div>
-    </section>
-
-    <!-- 第三关：套路与实战心法 -->
-    <section id="stage-3" class="stage-section">
-      <div class="container">
-        <div class="stage-header">
-          <div class="stage-title-group">
-            <h2 class="stage-title">第三关：套路与实战心法，从会出牌到会赢牌</h2>
-            <p class="stage-desc">浓缩高频实战胜率差异最大的六个维度：理牌算手数、角色分工、桌位控牌、降维记牌、进还贡博弈与实桌礼仪。</p>
-          </div>
-          <span class="stage-status tabular" id="status-stage-3">待完成 0 / 5</span>
-        </div>
-
-        <div class="strategy-grid">
-          <!-- 3.1 理牌算手数 -->
-          <article class="strategy-card is-wide">
-            <div class="panel-head" style="margin-bottom: 0;">
-              <div>
-                <h3 class="panel-title">1. 理牌第一课：算“手数”压缩轮次</h3>
-                <p class="panel-sub">起手 27 张牌的核心目标函数是最小化出牌手数。固定按四步理牌：先定炸弹与同花顺 → 再提钢板、木板与顺子 → 再归三带二与对子 → 最后清点散单。</p>
-              </div>
-              <div class="segmented" id="structuring-toggle" role="tablist" aria-label="切换新手与高手理牌法">
-                <button type="button" class="seg-btn is-active" data-view="rookie">新手随手排法（9 手）</button>
-                <button type="button" class="seg-btn" data-view="pro">高手压缩拆法（5 手）</button>
-              </div>
-            </div>
-            <div class="hand-groups-board" id="structuring-board"></div>
-            <p class="panel-sub" id="structuring-summary"></p>
-            <div class="micro-drill" id="drill-structuring"></div>
-          </article>
-
-          <!-- 3.2 角色定位 -->
-          <article class="strategy-card">
-            <div>
-              <h3 class="panel-title">2. 角色定位：开局三轮定主攻与助攻</h3>
-              <p class="panel-sub" style="margin-top: 4px;">手数少（约 8–10 手）、有回手大牌和炸弹时果断冲头游；手牌零散时主动转助攻，用顶牌和送牌帮队友抢头游。</p>
-            </div>
-            <ul class="strategy-bullets">
-              <li><strong>主攻起手</strong>：小单或小对试探起步，控住出牌节奏，炸弹留作抢回牌权或关键封门。</li>
-              <li><strong>助攻起手</strong>：优先替对家挡掉对手的中大单牌与顺子，绝不抢对家明显顺手的牌权。</li>
-              <li><strong>动态切换</strong>：若主攻中途被炸断节奏，助攻手牌顺畅时要果断接棒反冲。</li>
-            </ul>
-            <div class="micro-drill" id="drill-role"></div>
-          </article>
-
-          <!-- 3.3 桌位控牌口诀 -->
-          <article class="strategy-card">
-            <div>
-              <h3 class="panel-title">3. 桌位控牌：上家顶、下家顺、对家送</h3>
-              <p class="panel-sub" style="margin-top: 4px;">每个座位面对的对手和队友关系不同，同一手牌在不同座次的最优出法完全不同。</p>
-            </div>
-            <div class="seat-tactics-grid">
-              <div class="tactic-tile">
-                <div class="tactic-tile-title">防下家溜牌</div>
-                <div class="tactic-tile-text">下家紧挨着你，绝不轻易喂出他顺手的小单和小对，报牌后更要强硬顶高。</div>
-              </div>
-              <div class="tactic-tile">
-                <div class="tactic-tile-title">看上家破绽</div>
-                <div class="tactic-tile-text">上家连续放小往往在送对家过牌，适度顶出中高牌既能卡上家又能护队友。</div>
-              </div>
-              <div class="tactic-tile">
-                <div class="tactic-tile-title">送对家接风</div>
-                <div class="tactic-tile-text">对家报牌剩 1–2 张时，主动递上对家最想要的单或对，借接风一起带走双下。</div>
-              </div>
-            </div>
-            <div class="micro-drill" id="drill-position"></div>
-          </article>
-
-          <!-- 3.4 降维记牌法与互动记牌训练器 -->
-          <article class="strategy-card is-wide">
-            <div class="panel-head" style="margin-bottom: 0;">
-              <div>
-                <h3 class="panel-title">4. 科研人的降维记牌法（4-2-2 重点记牌）</h3>
-                <p class="panel-sub">不必硬背 108 张全集，像做稀疏特征提取一样只盯四类关键大牌：4 张王、2 张逢人配、6 张普通级牌、4 张 A；顺带留意 5 和 10 是否出光（顺子断桥信号）以及哪家一直断门（藏炸信号）。</p>
-              </div>
-              <div style="display: flex; gap: 8px; flex-wrap: wrap;">
-                <button type="button" class="btn btn-primary btn-sm" id="memory-start-btn">开始四轮出牌回放</button>
-                <button type="button" class="btn btn-secondary btn-sm" id="memory-toggle-log-btn" disabled>偷看回放</button>
-              </div>
-            </div>
-            <div class="memory-stage" id="memory-trainer-stage"></div>
-          </article>
-
-          <!-- 3.5 进还贡博弈与过 A 攻坚战 -->
-          <article class="strategy-card">
-            <div>
-              <h3 class="panel-title">5. 进还贡博弈与“过 A”攻坚战</h3>
-              <p class="panel-sub" style="margin-top: 4px;">进还贡是局间信息交换最密集的节点，往往在第一张牌打出前就埋下伏笔。</p>
-            </div>
-            <ul class="strategy-bullets">
-              <li><strong>进贡选花色</strong>：若手里有两张同点最大牌，优先交出不易帮对手凑同花顺的花色。</li>
-              <li><strong>还贡防成火</strong>：宁可还 2、3、4 这类孤立小牌，慎还 5 和 10，避免帮对手连出顺子或补成炸弹。</li>
-              <li><strong>打 A 防垫底</strong>：打 A 局头游配末游直接判不过，领先方务必要盯紧搭档余牌，宁慢一步也要拉队友出坑。</li>
-            </ul>
-            <div class="micro-drill" id="drill-tribute"></div>
-          </article>
-
-          <!-- 3.6 牌桌礼仪与竞技/休闲差异 -->
-          <article class="strategy-card">
-            <div>
-              <h3 class="panel-title">6. 牌桌礼仪与竞技 / 休闲局差异</h3>
-              <p class="panel-sub" style="margin-top: 4px;">开局前三句话对齐约定，聚会牌局既痛快又零摩擦。</p>
-            </div>
-            <ul class="strategy-bullets">
-              <li><strong>主动报牌</strong>：余牌达到报牌线时清晰报出张数，尊重节奏与公平。</li>
-              <li><strong>默契至上</strong>：牌局中不指责队友出牌，复盘留到一局打完之后微笑讨论。</li>
-              <li><strong>开局先约定</strong>：坐定后花十秒确认报牌线、是否实行三次不过 A 回打 2。</li>
-            </ul>
-            <table class="cheat-table" id="variant-diff-table" style="margin-top: 4px;"></table>
-          </article>
-        </div>
-      </div>
-    </section>
-
-    <!-- 第四关：全真实战闯关演练场 -->
-    <section id="stage-4" class="stage-section">
-      <div class="container">
-        <div class="stage-header">
-          <div class="stage-title-group">
-            <h2 class="stage-title">第四关：全真实战闯关演练场</h2>
-            <p class="stage-desc">七道循序渐进的真实牌桌考题，涵盖精准管牌、逢人配同花顺、炸弹层级、残局借风、顶住下家、安全还贡与过 A 决胜。</p>
-          </div>
-          <span class="stage-status tabular" id="status-stage-4">已通关 0 / 7</span>
-        </div>
-
-        <div class="arena-shell">
-          <aside class="arena-sidebar">
-            <div class="arena-rank-card">
-              <div class="arena-rank-title" id="arena-rank-title">牌桌见习生</div>
-              <div class="arena-rank-sub tabular" id="arena-rank-sub">已通过 0 / 7 关实战考验</div>
-            </div>
-            <div id="arena-level-list" style="display: contents;"></div>
-          </aside>
-
-          <div class="felt-table arena-stage" id="arena-stage"></div>
-        </div>
-      </div>
-    </section>
-
-    <!-- 实桌一屏速查卡 -->
-    <section id="cheat-sheet" class="stage-section">
-      <div class="container">
-        <div class="stage-header">
-          <div class="stage-title-group">
-            <h2 class="stage-title">实桌一屏速查卡</h2>
-            <p class="stage-desc">真正在牌桌拿不准大小或进贡顺序时，手机一屏快速扫一眼即可确认。</p>
-          </div>
-        </div>
-
-        <div class="cheat-grid">
-          <article class="cheat-card">
-            <h3>牌点与炸弹大小速查</h3>
-            <p style="font-size: 13px; color: var(--ink-secondary); margin-bottom: 8px;">单张 / 对子 / 三同张 / 普通炸弹点数顺序：</p>
-            <div class="mono-chain" style="margin-bottom: 12px;">大王 &gt; 小王 &gt; 当前级牌 &gt; A &gt; K &gt; Q &gt; J &gt; 10 &gt; … &gt; 2</div>
-            <p style="font-size: 13px; color: var(--ink-secondary); margin-bottom: 8px;">炸弹压制金字塔（从大到小）：</p>
-            <div class="mono-chain">天王炸（4王） &gt; 6–10张炸弹 &gt; 同花顺 &gt; 5张炸弹 &gt; 4张炸弹 &gt; 常规牌型</div>
-          </article>
-
-          <article class="cheat-card">
-            <h3>牌型张数红线速记</h3>
-            <table class="cheat-table">
-              <tbody>
-                <tr><th>顺子 / 同花顺</th><td>严格 5 张（A2345 最小，10JQKA 最大）</td></tr>
-                <tr><th>三连对（木板）</th><td>严格 6 张（3 组连续对子，AA2233–QQKKAA）</td></tr>
-                <tr><th>钢板（三同连张）</th><td>严格 6 张（2 组连续三张，AAA222–KKKAAA）</td></tr>
-                <tr><th>三带二</th><td>严格三张配一对（不含王，只比三张大小）</td></tr>
-                <tr><th>逢人配（红桃级牌）</th><td>百搭除大小王外任意牌，不可配天王炸</td></tr>
-              </tbody>
-            </table>
-          </article>
-
-          <article class="cheat-card">
-            <h3>升级、过 A 与进还贡速查</h3>
-            <table class="cheat-table">
-              <tbody>
-                <tr><th>双下（头游+二游）</th><td>升 3 级；输方两人进贡（大贡给头游），进大贡者先出</td></tr>
-                <tr><th>单下（头游+三游）</th><td>升 2 级；末游向头游进贡，末游先出</td></tr>
-                <tr><th>保级（头游+末游）</th><td>普通局升 1 级且免进贡；打 A 局算不过 A</td></tr>
-                <tr><th>过 A 与抗贡</th><td>打 A 需头游且搭档不垫底（3 次不过回打 2）；输方持双大王抗贡，头游先出</td></tr>
-              </tbody>
-            </table>
-          </article>
-
-          <article class="cheat-card">
-            <h3>上桌四句实战口诀</h3>
-            <table class="cheat-table">
-              <tbody>
-                <tr><th>理牌</th><td>先定炸弹同花顺，再合钢板木板顺，算清手数再动牌</td></tr>
-                <tr><th>逢人配</th><td>宁用来补同花顺或升五炸，绝不随手拆成散单和小对</td></tr>
-                <tr><th>配合</th><td>上家适度顶、下家严卡顺、对家报牌果断送接风</td></tr>
-                <tr><th>记牌</th><td>紧盯四王、双配、六级牌与四 A，顺看 5、10 断顺信号</td></tr>
-              </tbody>
-            </table>
-          </article>
-        </div>
-      </div>
-    </section>
-  </main>
-
-  <footer class="site-footer">
-    <div class="container footer-inner">
-      <span>掼蛋速成指南 · 依据国家体育总局《竞技掼蛋竞赛规则》构建，纯静态零外部依赖。</span>
-      <button type="button" class="btn btn-ghost btn-sm" id="reset-progress-btn">重置学习进度</button>
+      <button type="button" class="drawer-close" data-close-drawer aria-label="关闭抽屉">✕</button>
     </div>
-  </footer>
+    <div class="drawer-body" id="cheat-drawer-body"></div>
+  </aside>
 
-  <script type="module" src="./js/app.js"></script>
+  <script type="module" src="./js/game.js"></script>
 </body>
 </html>

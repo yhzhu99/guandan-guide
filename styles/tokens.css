@@ -1,40 +1,39 @@
 :root {
-  /* 温润象牙纸面与经典墨玉牌桌配色 */
-  --bg-page: #f7f4ed;
-  --bg-surface: #ffffff;
-  --bg-subtle: #efeae0;
-  --bg-muted: #f3efe6;
+  /* 温润象牙 HUD 与沉静翡翠呢绒牌桌配色 */
+  --ivory: #f7f4ed;
+  --ivory-deep: #eee8dc;
+  --surface: #ffffff;
 
-  /* 牌桌呢绒深翠绿 */
-  --table-bg: #174938;
-  --table-bg-deep: #11392b;
-  --table-border: #24614b;
-  --table-text: #f7f4ed;
-  --table-text-muted: #b7d2c6;
+  /* 翡翠绿牌桌呢绒 */
+  --felt-light: #1e624e;
+  --felt-base: #174e3e;
+  --felt-deep: #10392d;
+  --felt-line: rgba(255, 255, 255, 0.14);
+  --felt-glass: rgba(9, 32, 24, 0.42);
+  --felt-ink: #f7f5ee;
+  --felt-muted: #b6d6c9;
 
-  /* 主强调色与语义色 */
-  --jade: #195942;
-  --jade-hover: #134634;
-  --jade-soft: #e7f2ed;
-  --jade-border: #b8d6c9;
+  /* 品牌玉绿 / 暖金 / 朱红 */
+  --jade: #185943;
+  --jade-hover: #124634;
+  --jade-soft: #e6f2ed;
+  --jade-border: #b6d7c9;
 
-  /* 红桃 / 方块朱红 */
-  --vermilion: #c2392b;
+  --vermilion: #c43a2b;
   --vermilion-soft: #fceceb;
-  --vermilion-border: #ecc1bc;
+  --vermilion-border: #eabcb7;
 
-  /* 级牌与红桃逢人配暖金 */
-  --gold: #a8761c;
-  --gold-bright: #d4a038;
-  --gold-soft: #fcf4e0;
-  --gold-border: #e5cb8d;
+  --gold: #a57419;
+  --gold-bright: #e5b754;
+  --gold-soft: #fdf4df;
+  --gold-border: #e5ca8b;
 
-  /* 文字与中性边框 */
-  --ink: #1d2521;
-  --ink-secondary: #48544e;
-  --ink-muted: #6c7872;
-  --border: #e2dcd0;
-  --border-strong: #cfc7b7;
+  /* 中性文字与线条 */
+  --ink: #1c2420;
+  --ink-secondary: #495650;
+  --ink-muted: #6c7973;
+  --border: #dfd8ca;
+  --border-strong: #cdc4b2;
 
   /* 字体与圆角 */
   --font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI', 'Noto Sans CJK SC', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
@@ -43,13 +42,11 @@
   --radius-lg: 18px;
   --radius-pill: 999px;
 
-  /* 克制层次阴影 */
-  --shadow-xs: 0 1px 2px rgba(23, 35, 29, 0.05);
-  --shadow-sm: 0 3px 10px rgba(23, 35, 29, 0.06);
-  --shadow-card: 0 2px 6px rgba(17, 29, 23, 0.14);
-  --shadow-card-lift: 0 10px 22px rgba(14, 34, 26, 0.24);
+  /* 层次阴影 */
+  --shadow-xs: 0 1px 3px rgba(17, 30, 24, 0.08);
+  --shadow-card: 0 3px 10px rgba(8, 25, 19, 0.28);
+  --shadow-card-lift: 0 14px 26px rgba(6, 22, 16, 0.42);
+  --shadow-modal: 0 24px 60px rgba(7, 24, 18, 0.45);
 
-  /* 布局尺寸 */
-  --container-max: 1120px;
-  --nav-height: 62px;
+  --hud-height: 52px;
 }

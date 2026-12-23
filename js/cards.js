@@ -13,16 +13,7 @@ function jokerCrownSvg(isBig) {
 }
 
 /**
- * 渲染单张实体质感扑克牌的 HTML 字符串
- * @param {string|object} rawCard 牌码或牌对象
- * @param {object} [opts]
- * @param {string} [opts.level='2'] 当前级牌
- * @param {'xs'|'sm'|'md'|'lg'} [opts.size='md'] 牌面尺寸
- * @param {boolean} [opts.interactive=false] 是否渲染为可点击 button
- * @param {boolean} [opts.selected=false] 是否处于选中状态
- * @param {boolean} [opts.dimmed=false] 是否置灰
- * @param {string} [opts.morphLabel=''] 逢人配变身注记（例如 "变♠10"）
- * @param {string|number} [opts.dataIndex=''] 交互索引
+ * 渲染单张实体扑克牌 HTML（支持引导发光、飞牌动画、逢人配翻转注记、轻摇提示）
  */
 export function renderCardHTML(rawCard, opts = {}) {
   const {
@@ -30,9 +21,14 @@ export function renderCardHTML(rawCard, opts = {}) {
     size = 'md',
     interactive = false,
     selected = false,
+    guided = false,
     dimmed = false,
+    wiggle = false,
+    exemptBadge = false,
     morphLabel = '',
+    flyFrom = '',
     dataIndex = '',
+    animDelayMs = 0,
   } = opts;
 
   const card = parseCard(rawCard);
@@ -48,28 +44,34 @@ export function renderCardHTML(rawCard, opts = {}) {
   if (wild) classes.push('is-wild');
   else if (lv) classes.push('is-level');
   if (selected) classes.push('is-selected');
+  if (guided && !selected) classes.push('is-guided');
   if (dimmed) classes.push('is-dimmed');
+  if (wiggle) classes.push('is-wiggle');
   if (morphLabel) classes.push('has-morph');
+  if (flyFrom) classes.push(`fly-from-${flyFrom}`);
 
   const tag = interactive ? 'button' : 'div';
   const ariaLabel = `${formatCard(card)}${wild ? '（逢人配）' : lv ? '（级牌）' : ''}`;
+  const styleAttr = animDelayMs > 0 ? ` style="animation-delay:${animDelayMs}ms"` : '';
   const attrs = interactive
-    ? `type="button" class="${classes.join(' ')}" data-card-index="${dataIndex}" aria-pressed="${selected ? 'true' : 'false'}" aria-label="${ariaLabel}"`
-    : `class="${classes.join(' ')}" aria-label="${ariaLabel}"`;
+    ? `type="button" class="${classes.join(' ')}" data-card-index="${dataIndex}" aria-pressed="${selected ? 'true' : 'false'}" aria-label="${ariaLabel}"${styleAttr}`
+    : `class="${classes.join(' ')}" aria-label="${ariaLabel}"${styleAttr}`;
 
-  const badgeHTML = wild
-    ? '<span class="card-badge is-wild">配</span>'
-    : lv
-      ? '<span class="card-badge is-level">级</span>'
-      : '';
+  const badgeHTML = exemptBadge
+    ? '<span class="card-badge is-exempt">免贡</span>'
+    : wild
+      ? '<span class="card-badge is-wild">配</span>'
+      : lv
+        ? '<span class="card-badge is-level">级</span>'
+        : '';
 
   const morphHTML = morphLabel ? `<span class="card-morph-pill">${morphLabel}</span>` : '';
 
   if (joker) {
     const isBig = card.rank === 'J2';
-    const text = isBig ? '大王' : '小王';
     return `<${tag} ${attrs}>
-      <span class="card-joker-label">${text}</span>
+      ${badgeHTML}
+      <span class="card-joker-label">${isBig ? '大王' : '小王'}</span>
       <span class="card-center">${jokerCrownSvg(isBig)}</span>
       ${morphHTML}
     </${tag}>`;
@@ -93,20 +95,44 @@ export function renderCardHTML(rawCard, opts = {}) {
   </${tag}>`;
 }
 
-/**
- * 渲染一组扑克牌
- */
 export function renderCardRowHTML(cards, opts = {}) {
-  const { fan = false, morphMap = {}, selectedIndices = new Set() } = opts;
+  const {
+    fan = false,
+    fanDense = false,
+    compact = false,
+    tightGap = false,
+    morphMap = {},
+    selectedIndices = new Set(),
+    guidedIndices = new Set(),
+    dimNonGuided = false,
+    wiggleIndices = new Set(),
+    exemptIndices = new Set(),
+    staggerMs = 0,
+  } = opts;
+
   const items = cards
-    .map((c, idx) =>
-      renderCardHTML(c, {
+    .map((c, idx) => {
+      const isGuided = guidedIndices.has(idx);
+      const isSelected = selectedIndices.has(idx);
+      const dimmed = dimNonGuided && guidedIndices.size > 0 && !isGuided && !isSelected;
+      return renderCardHTML(c, {
         ...opts,
         dataIndex: idx,
-        selected: selectedIndices.has(idx),
+        selected: isSelected,
+        guided: isGuided,
+        dimmed,
+        wiggle: wiggleIndices.has(idx),
+        exemptBadge: exemptIndices.has(idx),
         morphLabel: morphMap[idx] || '',
-      }),
-    )
+        animDelayMs: staggerMs ? idx * staggerMs : 0,
+      });
+    })
     .join('');
-  return `<div class="card-row${fan ? ' is-fan' : ''}">${items}</div>`;
+
+  const cls = ['card-row'];
+  if (fan) cls.push('is-fan');
+  if (fanDense) cls.push('is-fan-dense');
+  if (compact) cls.push('is-compact');
+  if (tightGap) cls.push('is-tight-gap');
+  return `<div class="${cls.join(' ')}">${items}</div>`;
 }
