@@ -12,8 +12,12 @@ function jokerCrownSvg(isBig) {
   </svg>`;
 }
 
+export function downPointerSvg() {
+  return `<svg class="pointer-arrow-svg" viewBox="0 0 12 10" width="10" height="9" aria-hidden="true"><path d="M6 9.5L0.8 1.5h10.4z" fill="currentColor"/></svg>`;
+}
+
 /**
- * 渲染单张实体扑克牌 HTML（支持引导发光、飞牌动画、逢人配翻转注记、轻摇提示）
+ * 渲染单张实体扑克牌 HTML（支持新手跳动指针、引导发光、飞牌动画、逢人配翻转注记、轻摇提示）
  */
 export function renderCardHTML(rawCard, opts = {}) {
   const {
@@ -25,6 +29,8 @@ export function renderCardHTML(rawCard, opts = {}) {
     dimmed = false,
     wiggle = false,
     exemptBadge = false,
+    hideLevelBadges = false,
+    pointerLabel = '',
     morphLabel = '',
     flyFrom = '',
     dataIndex = '',
@@ -33,8 +39,8 @@ export function renderCardHTML(rawCard, opts = {}) {
 
   const card = parseCard(rawCard);
   const joker = isJoker(card);
-  const wild = isWild(card, level);
-  const lv = isLevelCard(card, level);
+  const wild = !hideLevelBadges && isWild(card, level);
+  const lv = !hideLevelBadges && isLevelCard(card, level);
   const isRed = !joker && (card.suit === 'H' || card.suit === 'D');
 
   const classes = ['playing-card', `size-${size}`];
@@ -48,28 +54,34 @@ export function renderCardHTML(rawCard, opts = {}) {
   if (dimmed) classes.push('is-dimmed');
   if (wiggle) classes.push('is-wiggle');
   if (morphLabel) classes.push('has-morph');
+  if (pointerLabel) classes.push('has-pointer');
   if (flyFrom) classes.push(`fly-from-${flyFrom}`);
 
   const tag = interactive ? 'button' : 'div';
-  const ariaLabel = `${formatCard(card)}${wild ? '（逢人配）' : lv ? '（级牌）' : ''}`;
+  const ariaLabel = `${formatCard(card)}${wild ? '（万能百搭）' : lv ? '（本局大牌）' : ''}`;
   const styleAttr = animDelayMs > 0 ? ` style="animation-delay:${animDelayMs}ms"` : '';
   const attrs = interactive
     ? `type="button" class="${classes.join(' ')}" data-card-index="${dataIndex}" aria-pressed="${selected ? 'true' : 'false'}" aria-label="${ariaLabel}"${styleAttr}`
     : `class="${classes.join(' ')}" aria-label="${ariaLabel}"${styleAttr}`;
 
   const badgeHTML = exemptBadge
-    ? '<span class="card-badge is-exempt">免贡</span>'
+    ? '<span class="card-badge is-exempt">免交</span>'
     : wild
-      ? '<span class="card-badge is-wild">配</span>'
+      ? '<span class="card-badge is-wild">万能</span>'
       : lv
-        ? '<span class="card-badge is-level">级</span>'
+        ? '<span class="card-badge is-level">大</span>'
         : '';
+
+  const pointerHTML = pointerLabel
+    ? `<span class="float-pointer card-pointer" aria-hidden="true"><span>${pointerLabel}</span>${downPointerSvg()}</span>`
+    : '';
 
   const morphHTML = morphLabel ? `<span class="card-morph-pill">${morphLabel}</span>` : '';
 
   if (joker) {
     const isBig = card.rank === 'J2';
     return `<${tag} ${attrs}>
+      ${pointerHTML}
       ${badgeHTML}
       <span class="card-joker-label">${isBig ? '大王' : '小王'}</span>
       <span class="card-center">${jokerCrownSvg(isBig)}</span>
@@ -79,6 +91,7 @@ export function renderCardHTML(rawCard, opts = {}) {
 
   const symbol = SUIT_INFO[card.suit].symbol;
   return `<${tag} ${attrs}>
+    ${pointerHTML}
     ${badgeHTML}
     <span class="card-corner">
       <span class="card-rank">${card.rank}</span>
@@ -102,11 +115,14 @@ export function renderCardRowHTML(cards, opts = {}) {
     compact = false,
     tightGap = false,
     morphMap = {},
+    pointerIndex = -1,
+    pointerLabel = '点我选中',
     selectedIndices = new Set(),
     guidedIndices = new Set(),
     dimNonGuided = false,
     wiggleIndices = new Set(),
     exemptIndices = new Set(),
+    flashHand = false,
     staggerMs = 0,
   } = opts;
 
@@ -123,6 +139,7 @@ export function renderCardRowHTML(cards, opts = {}) {
         dimmed,
         wiggle: wiggleIndices.has(idx),
         exemptBadge: exemptIndices.has(idx),
+        pointerLabel: idx === pointerIndex ? pointerLabel : '',
         morphLabel: morphMap[idx] || '',
         animDelayMs: staggerMs ? idx * staggerMs : 0,
       });
@@ -134,5 +151,6 @@ export function renderCardRowHTML(cards, opts = {}) {
   if (fanDense) cls.push('is-fan-dense');
   if (compact) cls.push('is-compact');
   if (tightGap) cls.push('is-tight-gap');
+  if (flashHand) cls.push('is-flash-hand');
   return `<div class="${cls.join(' ')}">${items}</div>`;
 }

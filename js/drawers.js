@@ -6,7 +6,7 @@
 
 import { RANKS, SUITS, SUIT_INFO, compareMatchup } from './engine.js';
 import { renderCardRowHTML } from './cards.js';
-import { SANDBOX_PRESETS, CHEAT_BOMB_LADDER, CHEAT_HAND_TYPES } from './levels.js';
+import { SANDBOX_PRESETS, CHEAT_BOMB_LADDER, CHEAT_HAND_TYPES, JARGON_GLOSSARY } from './levels.js';
 import { sound } from './sound.js';
 
 export function initDrawers() {
@@ -247,6 +247,15 @@ function initCheatSheetContent() {
         <span class="cheat-pill">过 A：头游且队友不垫底（3次不过回打2）</span>
         <span class="cheat-pill">进最大非红桃牌 · 还 ≤10 非级牌</span>
         <span class="cheat-pill">双大王抗贡（双下两人合计 2 张即抗，头游先出）</span>
+      </div>
+    </div>
+
+    <div class="cheat-block">
+      <div class="cheat-block-title">牌桌行话 ↔ 大白话对照表</div>
+      <div class="cheat-diff-list">
+        ${JARGON_GLOSSARY.map(
+          (g) => `<div class="cheat-diff-row"><strong>${g.term}</strong><span>${g.plain}</span></div>`,
+        ).join('')}
       </div>
     </div>
 

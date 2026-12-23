@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <meta name="description" content="十关沉浸式掼蛋交互牌桌教学：零长篇文字，亲手出牌十分钟学会级牌、逢人配、炸弹层级、理牌记牌与过 A 决战。">
-  <title>掼蛋速成牌桌 · 十关沉浸上手</title>
+  <meta name="description" content="零基础也能看懂的十四关沉浸式掼蛋牌桌游戏：先用纯大白话手把手学会出牌和配合，过关再顺便记牌桌行话。">
+  <title>掼蛋速成牌桌 · 零基础十四关手把手上手</title>
   <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
   <link rel="stylesheet" href="./styles/tokens.css">
   <link rel="stylesheet" href="./styles/cards.css">
@@ -20,9 +20,9 @@
         </a>
         <div class="level-menu-wrap">
           <button type="button" class="hud-level-pill" id="level-menu-btn" aria-expanded="false" aria-haspopup="true">
-            <span class="tabular" id="hud-level-num">第 1/10 关</span>
+            <span class="tabular" id="hud-level-num">第 1/14 关</span>
             <span class="hud-level-sep" aria-hidden="true">·</span>
-            <span id="hud-level-title">对面是队友</span>
+            <span id="hud-level-title">对面是战友</span>
             <svg class="hud-chevron" viewBox="0 0 16 16" width="14" height="14" aria-hidden="true">
               <path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
             </svg>
@@ -31,9 +31,17 @@
         </div>
       </div>
 
-      <nav class="hud-dots" id="hud-dots" aria-label="十关战役进度"></nav>
+      <nav class="hud-dots" id="hud-dots" aria-label="十四关战役进度"></nav>
 
       <div class="hud-right">
+        <button type="button" class="hud-pill" id="btn-open-welcome" title="查看新手三图导览">
+          <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
+            <circle cx="10" cy="10" r="7.5" fill="none" stroke="currentColor" stroke-width="1.6"/>
+            <path d="M8.1 7.6a2 2 0 1 1 2.8 1.8c-.7.3-1 .8-1 1.6v.4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
+            <circle cx="10" cy="14.2" r="1" fill="currentColor"/>
+          </svg>
+          <span class="hud-pill-label">规则导览</span>
+        </button>
         <button type="button" class="hud-pill" id="btn-sound" aria-pressed="true" title="开关牌桌音效">
           <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
             <path d="M3.5 7.5h3l4.5-3.5v12L6.5 12.5h-3z" fill="currentColor"/>
@@ -48,7 +56,7 @@
           </svg>
           <span class="hud-pill-label">自由试牌</span>
         </button>
-        <button type="button" class="hud-pill" id="btn-open-cheat" title="一页视觉速查图解">
+        <button type="button" class="hud-pill" id="btn-open-cheat" title="一页视觉速查与行话对照">
           <svg viewBox="0 0 20 20" width="15" height="15" aria-hidden="true">
             <rect x="3.5" y="3" width="13" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.6"/>
             <path d="M6.5 7h7M6.5 10.5h7M6.5 14h4.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/>
@@ -61,13 +69,16 @@
     <!-- 全视口沉浸式四人牌桌 -->
     <main class="table-stage-wrap">
       <section class="felt-board" id="felt-board" aria-label="四人掼蛋互动牌桌">
-        <!-- 左上角级牌牌匾 & 右上角理牌手数计数器 -->
+        <!-- 左上角级别牌匾 + 随时可重看本关说明按钮 -->
         <div class="board-corner-left">
           <div class="level-plaque" id="level-plaque">
-            <span class="plaque-rank tabular" id="plaque-rank">打 2</span>
-            <span class="plaque-wild" id="plaque-wild">♥2 万能</span>
+            <span class="plaque-rank tabular" id="plaque-rank">当前打 2</span>
+            <span class="plaque-wild" id="plaque-wild" hidden>♥2 万能</span>
           </div>
-          <span class="act-badge" id="act-badge">第一幕 · 抓主要矛盾</span>
+          <div class="corner-sub-row">
+            <span class="act-badge" id="act-badge">第一幕 · 2分钟上手</span>
+            <button type="button" class="reopen-brief-btn" id="btn-reopen-briefing">本关说明</button>
+          </div>
         </div>
 
         <div class="board-corner-right" id="board-corner-right"></div>
@@ -75,7 +86,7 @@
         <!-- 上方座位：队友 -->
         <div class="seat-slot seat-top" id="seat-top"></div>
 
-        <!-- 中央对战区：左（上家） + 中（桌面出牌与特效） + 右（下家） -->
+        <!-- 中央对战区：左（左边对手） + 中（桌面出牌与特效） + 右（右边对手） -->
         <div class="table-mid-row">
           <div class="seat-slot seat-left" id="seat-left"></div>
 
@@ -87,16 +98,29 @@
           <div class="seat-slot seat-right" id="seat-right"></div>
         </div>
 
-        <!-- 底部玩家区：极简引导提示 + 手牌 + 大号操作条 -->
+        <!-- 底部玩家区：手把手步骤教练条 + 实时选牌预览 + 手牌 + 大号操作条 -->
         <div class="player-dock" id="player-dock">
-          <div class="prompt-rail">
-            <div class="prompt-pill" id="prompt-pill" aria-live="polite"></div>
+          <div class="coach-rail">
+            <div class="coach-bar" id="coach-bar" aria-live="polite"></div>
+          </div>
+          <div class="preview-rail">
+            <div class="preview-pill" id="preview-pill" hidden aria-live="polite"></div>
           </div>
           <div class="hand-tray" id="hand-tray"></div>
           <div class="action-bar" id="action-bar"></div>
         </div>
 
-        <!-- 过关庆典 / 通关证浮层 -->
+        <!-- 首次访问：15 秒三图视觉新手导览浮层 -->
+        <div class="modal-backdrop" id="welcome-overlay" hidden>
+          <div class="welcome-card" id="welcome-card" role="dialog" aria-modal="true" aria-labelledby="welcome-heading"></div>
+        </div>
+
+        <!-- 每关开场：2 秒大白话任务简报卡 -->
+        <div class="modal-backdrop" id="briefing-overlay" hidden>
+          <div class="briefing-card" id="briefing-card" role="dialog" aria-modal="true"></div>
+        </div>
+
+        <!-- 过关复盘 / 行话解锁 / 毕业证浮层 -->
         <div class="clear-backdrop" id="clear-overlay" hidden>
           <div class="confetti-layer" id="confetti-layer" aria-hidden="true"></div>
           <div class="clear-card" id="clear-card" role="dialog" aria-modal="true"></div>
@@ -112,18 +136,18 @@
     <div class="drawer-head">
       <div class="drawer-title-group">
         <h2>自由试牌</h2>
-        <select id="sb-level-select" class="drawer-select" aria-label="当前级牌"></select>
+        <select id="sb-level-select" class="drawer-select" aria-label="当前打几"></select>
       </div>
       <button type="button" class="drawer-close" data-close-drawer aria-label="关闭抽屉">✕</button>
     </div>
     <div class="drawer-body" id="sandbox-drawer-body"></div>
   </aside>
 
-  <aside class="side-drawer" id="drawer-cheat" hidden aria-label="一页视觉速查图解">
+  <aside class="side-drawer" id="drawer-cheat" hidden aria-label="一页视觉速查与行话对照">
     <div class="drawer-head">
       <div class="drawer-title-group">
         <h2>1页图解</h2>
-        <span class="drawer-sub">全图少字 · 实桌秒查</span>
+        <span class="drawer-sub">全图速查 · 行话大白话对照</span>
       </div>
       <button type="button" class="drawer-close" data-close-drawer aria-label="关闭抽屉">✕</button>
     </div>

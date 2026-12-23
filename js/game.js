@@ -1,28 +1,34 @@
 /**
- * 10 关沉浸式掼蛋游戏主控制器
- * 全视口（100dvh）牌桌状态机 + 飞牌/逢人配变身/炸弹特效 + 进度持久化
+ * 14 关纯新手手把手沉浸式掼蛋主控制器（V3）
+ * 核心体验：
+ * 1. 首次访问 15 秒三图视觉导览（零行话、零长段文字）
+ * 2. 每关开场 2 秒大白话任务简报卡（可随时重看）
+ * 3. 手把手步骤教练条 + 跳动悬浮指针（点我选中 ▼ / 点这里出牌！▼ / 点这里跳过 ▼）+ 空点出牌温柔引导
+ * 4. 战术关随时可点「教我点哪」激活救援指针 + 误操作后果牌桌小回放
+ * 5. 过关“刚才发生了什么”因果复盘 + 「顺便记个牌桌行话」解锁词卡
  */
 
-import { parseCards, evaluateHand, canBeat, formatCardCode } from './engine.js';
-import { renderCardHTML, renderCardRowHTML } from './cards.js';
+import { parseCards, evaluateHand, canBeat, formatCard, isWild } from './engine.js';
+import { renderCardHTML, renderCardRowHTML, downPointerSvg } from './cards.js';
 import { CAMPAIGN_LEVELS } from './levels.js';
 import { sound } from './sound.js';
 import { initDrawers } from './drawers.js';
 
-const SAVE_KEY = 'guandan_v2_campaign_save';
+const SAVE_KEY = 'guandan_v3_campaign_save';
 
 function loadSave() {
   try {
     const raw = localStorage.getItem(SAVE_KEY);
-    if (!raw) return { completed: [], mistakes: {}, currentLevelId: 1 };
+    if (!raw) return { welcomed: false, completed: [], mistakes: {}, currentLevelId: 1 };
     const parsed = JSON.parse(raw);
     return {
+      welcomed: Boolean(parsed.welcomed),
       completed: Array.isArray(parsed.completed) ? parsed.completed : [],
       mistakes: parsed.mistakes && typeof parsed.mistakes === 'object' ? parsed.mistakes : {},
       currentLevelId: Number(parsed.currentLevelId) || 1,
     };
   } catch {
-    return { completed: [], mistakes: {}, currentLevelId: 1 };
+    return { welcomed: false, completed: [], mistakes: {}, currentLevelId: 1 };
   }
 }
 
@@ -42,25 +48,27 @@ const state = {
   selected: new Set(),
   playedIndices: new Set(),
   wiggle: new Set(),
+  flashHand: false,
   levelMistakes: 0,
   busy: false,
   promptOverride: null, // { text, tone: 'error' | 'good' }
-  hintRevealed: false,
-  centerPlayOverride: null, // { label, cards, from, morphMap }
+  rescueActive: false,
+  centerPlayOverride: null,
   impactText: '',
-  // 第 3 关开场级牌翻牌跃升动画标志
+  replayState: null,
   promoteAnimActive: false,
-  // 第 6 关还贡飞行态
   tributeHandOverride: null,
-  // 第 7 关理牌魔术状态
+  // 第 8 关理牌魔术
   groupRemaining: [],
   groupCollected: [],
   groupHandCount: 9,
-  // 第 9 关闪电记牌状态
-  memPhase: 'playing', // playing | quiz
+  // 第 13 关闪电记牌
+  memPhase: 'playing',
   memRoundIdx: 0,
   memAnswers: {},
-  // 过关浮层与第 1 关升级胶囊
+  // 导览 / 任务简报 / 过关浮层
+  welcomeOpen: !save.welcomed,
+  briefingOpen: false,
   clearModalOpen: false,
   clearUpgradeTab: 'double',
 };
@@ -80,13 +88,14 @@ function clearTimers() {
   while (timers.length) clearTimeout(timers.pop());
 }
 
-// DOM 引用
 const dom = {
   levelMenuBtn: document.getElementById('level-menu-btn'),
   levelDropdown: document.getElementById('level-dropdown'),
   hudLevelNum: document.getElementById('hud-level-num'),
   hudLevelTitle: document.getElementById('hud-level-title'),
   hudDots: document.getElementById('hud-dots'),
+  btnWelcome: document.getElementById('btn-open-welcome'),
+  btnReopenBriefing: document.getElementById('btn-reopen-briefing'),
   btnSound: document.getElementById('btn-sound'),
   soundWavePath: document.getElementById('sound-wave-path'),
   soundLabel: document.getElementById('sound-label'),
@@ -101,9 +110,14 @@ const dom = {
   seatRight: document.getElementById('seat-right'),
   impactBanner: document.getElementById('impact-banner'),
   centerContent: document.getElementById('center-content'),
-  promptPill: document.getElementById('prompt-pill'),
+  coachBar: document.getElementById('coach-bar'),
+  previewPill: document.getElementById('preview-pill'),
   handTray: document.getElementById('hand-tray'),
   actionBar: document.getElementById('action-bar'),
+  welcomeOverlay: document.getElementById('welcome-overlay'),
+  welcomeCard: document.getElementById('welcome-card'),
+  briefingOverlay: document.getElementById('briefing-overlay'),
+  briefingCard: document.getElementById('briefing-card'),
   clearOverlay: document.getElementById('clear-overlay'),
   confettiLayer: document.getElementById('confetti-layer'),
   clearCard: document.getElementById('clear-card'),
@@ -124,23 +138,30 @@ function currentStep() {
   return null;
 }
 
-function loadLevel(idx) {
+function isBlockingModalOpen() {
+  return state.welcomeOpen || state.briefingOpen || state.clearModalOpen;
+}
+
+function loadLevel(idx, { showBriefing = true } = {}) {
   clearTimers();
   state.levelIdx = Math.max(0, Math.min(CAMPAIGN_LEVELS.length - 1, idx));
   state.stepIdx = 0;
   state.selected.clear();
   state.playedIndices.clear();
   state.wiggle.clear();
+  state.flashHand = false;
   state.levelMistakes = 0;
   state.busy = false;
   state.promptOverride = null;
-  state.hintRevealed = false;
+  state.rescueActive = false;
   state.centerPlayOverride = null;
   state.impactText = '';
+  state.replayState = null;
   state.promoteAnimActive = false;
   state.tributeHandOverride = null;
   state.clearModalOpen = false;
   state.clearUpgradeTab = 'double';
+  state.briefingOpen = showBriefing && !state.welcomeOpen;
 
   const lvl = currentLevel();
   save.currentLevelId = lvl.id;
@@ -156,23 +177,32 @@ function loadLevel(idx) {
     state.memPhase = 'playing';
     state.memRoundIdx = 0;
     state.memAnswers = {};
-    renderAll();
+  }
+
+  renderAll();
+
+  if (!state.welcomeOpen && !state.briefingOpen) {
+    startLevelRuntime();
+  }
+}
+
+function startLevelRuntime() {
+  const lvl = currentLevel();
+  if (lvl.kind === 'memory') {
     startMemoryPlayback();
     return;
   }
 
-  // 第 3 关专属：级牌翻牌跃升视觉特效（打 2 → 打 5，♠5 金光滑到最左）
   if (lvl.introFromLevel) {
     state.promoteAnimActive = true;
     renderAll();
-    dom.plaqueRank.textContent = `打 ${lvl.introFromLevel}`;
-    dom.plaqueWild.textContent = `♥${lvl.introFromLevel} 万能`;
-    after(350, () => {
+    dom.plaqueRank.textContent = `当前打 ${lvl.introFromLevel}`;
+    dom.plaqueWild.hidden = true;
+    after(320, () => {
       dom.levelPlaque.classList.remove('is-flipping');
       void dom.levelPlaque.offsetWidth;
       dom.levelPlaque.classList.add('is-flipping');
-      dom.plaqueRank.textContent = `打 ${lvl.level}`;
-      dom.plaqueWild.textContent = `♥${lvl.level} 万能`;
+      dom.plaqueRank.textContent = `当前打 ${lvl.level}（${lvl.level} 比 A 大）`;
       sound.playWildMorph();
       const firstCard = dom.handTray.querySelector('[data-card-index="0"]');
       if (firstCard) firstCard.classList.add('anim-promote');
@@ -180,10 +210,7 @@ function loadLevel(idx) {
     after(1200, () => {
       state.promoteAnimActive = false;
     });
-    return;
   }
-
-  renderAll();
 }
 
 function startMemoryPlayback() {
@@ -197,18 +224,350 @@ function startMemoryPlayback() {
   sound.playSnap();
 
   for (let i = 1; i < lvl.rounds.length; i++) {
-    after(i * 1550, () => {
+    after(i * 1500, () => {
       state.memRoundIdx = i;
       sound.playSnap();
       renderAll();
     });
   }
 
-  after(lvl.rounds.length * 1550 + 250, () => {
+  after(lvl.rounds.length * 1500 + 250, () => {
     state.memPhase = 'quiz';
     sound.playSuccess();
     renderAll();
   });
+}
+
+/* ========== 手把手步骤计算（动态计算当前应指哪张牌 / 哪个按钮 + 教练条文案） ========== */
+function getTargetIndices(hand, targetCodes) {
+  if (!Array.isArray(targetCodes)) return [];
+  const pool = [...targetCodes];
+  const indices = [];
+  hand.forEach((code, idx) => {
+    const pos = pool.indexOf(code);
+    if (pos >= 0) {
+      indices.push(idx);
+      pool.splice(pos, 1);
+    }
+  });
+  return indices;
+}
+
+function computeCoachDirective() {
+  const lvl = currentLevel();
+  const step = currentStep();
+  const rp = state.replayState;
+
+  if (rp) {
+    return { stepTag: '看看后果', text: rp.msg, tone: 'error', pointerCardIndex: -1, pointerButton: '' };
+  }
+
+  if (state.promptOverride) {
+    return {
+      stepTag: state.promptOverride.tone === 'error' ? '小提示' : '好球',
+      text: state.promptOverride.text,
+      tone: state.promptOverride.tone,
+      pointerCardIndex: -1,
+      pointerButton: '',
+    };
+  }
+
+  if (lvl.kind === 'memory') {
+    if (state.memPhase === 'playing') {
+      return {
+        stepTag: `观察 ${state.memRoundIdx + 1}/${lvl.rounds.length}`,
+        text: '别背 108 张！只数飞过几张「大王」和「红桃 6」',
+        tone: '',
+        pointerCardIndex: -1,
+        pointerButton: '',
+      };
+    }
+    return {
+      stepTag: '作答',
+      text: '点选下面两题的正确答案就能过关，拿不准可点重放',
+      tone: '',
+      pointerCardIndex: -1,
+      pointerButton: '',
+    };
+  }
+
+  const isGuided = lvl.guidedMode === 'full' || state.rescueActive || (lvl.kind === 'tribute' && (step.mode === 'pay' || step.mode === 'anti'));
+
+  // 第 7 关抗贡按钮
+  if (lvl.kind === 'tribute' && step.mode === 'anti') {
+    return {
+      stepTag: '一键免交',
+      text: '你同时摸到两张大王！直接点桌中央金色「双大王免交！」',
+      tone: 'ready',
+      pointerCardIndex: -1,
+      pointerButton: 'anti-tribute',
+      pointerBtnLabel: '点这里免交！',
+    };
+  }
+
+  // 第 8 关理牌合拢
+  if (lvl.kind === 'group') {
+    const targetIndices = getTargetIndices(state.groupRemaining, step.targetCodes);
+    const targetSet = new Set(targetIndices);
+    const matched = [...state.selected].filter((i) => targetSet.has(i));
+    const extras = [...state.selected].filter((i) => !targetSet.has(i));
+
+    if (extras.length > 0) {
+      return {
+        stepTag: '取消多余',
+        text: '点到了不在本组里的牌，再点一下取消，或点「一键选中本组」',
+        tone: 'error',
+        pointerCardIndex: extras[0],
+        pointerCardLabel: '再点取消',
+        pointerButton: '',
+      };
+    }
+    if (matched.length < targetIndices.length) {
+      const nextIdx = targetIndices.find((i) => !state.selected.has(i));
+      return {
+        stepTag: `步骤 1/2`,
+        text: `${step.prompt}（已选 ${matched.length}/${targetIndices.length}）`,
+        tone: '',
+        pointerCardIndex: nextIdx,
+        pointerCardLabel: '点我选中',
+        pointerButton: '',
+      };
+    }
+    return {
+      stepTag: '步骤 2/2',
+      text: '这一组牌已选齐！点击下方「合拢一手」减少出牌次数！',
+      tone: 'ready',
+      pointerCardIndex: -1,
+      pointerButton: 'group-merge',
+      pointerBtnLabel: '点这里合拢！',
+    };
+  }
+
+  // 需要点「跳过（不出）」的步骤（如第 2 关第 2 步，或在 9a/12a 触发救援指针）
+  if (step.expectedSolution === 'PASS') {
+    if (isGuided || step.guidePass) {
+      return {
+        stepTag: state.rescueActive ? '教练指点' : '点跳过',
+        text: state.rescueActive ? step.hintText : step.prompt,
+        tone: 'ready',
+        pointerCardIndex: -1,
+        pointerButton: 'pass',
+        pointerBtnLabel: '点这里跳过',
+      };
+    }
+    return { stepTag: '动脑选', text: step.prompt, tone: '', pointerCardIndex: -1, pointerButton: '' };
+  }
+
+  // 需要选牌并打出的步骤
+  if (isGuided && Array.isArray(step.expectedSolution)) {
+    const hand = state.tributeHandOverride || step.hand;
+    const targetIndices = getTargetIndices(hand, step.expectedSolution);
+    const targetSet = new Set(targetIndices);
+    const matched = [...state.selected].filter((i) => targetSet.has(i));
+    const extras = [...state.selected].filter((i) => !targetSet.has(i));
+    const need = targetIndices.length;
+
+    if (extras.length > 0) {
+      return {
+        stepTag: '点错啦',
+        text: '这张牌不需要选，再点它一下取消（只留发金光的牌）',
+        tone: 'error',
+        pointerCardIndex: extras[0],
+        pointerCardLabel: '再点取消',
+        pointerButton: '',
+      };
+    }
+
+    if (matched.length < need) {
+      const nextIdx = targetIndices.find((i) => !state.selected.has(i));
+      const baseText = matched.length === 0
+        ? (state.rescueActive ? step.hintText : `点下面发金光的 ${need} 张牌选中（已选 0/${need}）`)
+        : `很好！继续点下一张发金光的牌（已选 ${matched.length}/${need}）`;
+      return {
+        stepTag: state.rescueActive ? '教练指点' : '步骤 1/2',
+        text: baseText,
+        tone: '',
+        pointerCardIndex: nextIdx,
+        pointerCardLabel: '点我选中',
+        pointerButton: '',
+      };
+    }
+
+    const actionWord = lvl.kind === 'tribute' ? (step.mode === 'pay' ? '确认交牌' : '确认还牌') : '出牌';
+    return {
+      stepTag: '步骤 2/2',
+      text: `牌已选齐！点击下方金色「${actionWord}」打出去！`,
+      tone: 'ready',
+      pointerCardIndex: -1,
+      pointerButton: 'play',
+      pointerBtnLabel: `点这里${actionWord}！`,
+    };
+  }
+
+  return {
+    stepTag: lvl.isBoss ? '终极决战' : '动脑选',
+    text: step.prompt,
+    tone: '',
+    pointerCardIndex: -1,
+    pointerButton: '',
+  };
+}
+
+/* ========== 实时选牌预览胶囊 ========== */
+function computeSelectionPreview() {
+  if (state.busy || state.replayState || isBlockingModalOpen() || state.selected.size === 0) {
+    return null;
+  }
+  const lvl = currentLevel();
+  const step = currentStep();
+  if (!step) return null;
+
+  if (lvl.kind === 'group') {
+    const pickedCodes = [...state.selected].sort((a, b) => a - b).map((i) => state.groupRemaining[i]);
+    const sortedPicked = [...pickedCodes].sort().join(',');
+    const sortedTarget = [...step.targetCodes].sort().join(',');
+    if (sortedPicked === sortedTarget) {
+      return { text: `✓ ${step.groupLabel} 已选齐！点「合拢一手」`, tone: 'ready' };
+    }
+    return { text: `已选 ${pickedCodes.length} / ${step.targetCodes.length} 张 · 继续点选亮光牌`, tone: 'weak' };
+  }
+
+  if (lvl.kind === 'tribute') {
+    const pickedCodes = [...state.selected].sort((a, b) => a - b).map((i) => step.hand[i]);
+    const cards = parseCards(pickedCodes);
+    if (cards.length > 1) return { text: '只能选 1 张单牌', tone: 'invalid' };
+    const c = cards[0];
+    if (step.mode === 'pay') {
+      if (isWild(c, lvl.level)) return { text: `万能红桃 ${lvl.level} 可以留着免交 · 改选大王`, tone: 'invalid' };
+      if (c.rank === 'J2') return { text: '✓ 大王 · 除红桃外最大单牌，点「确认交牌」', tone: 'ready' };
+      return { text: `${formatCard(c)} · 还有更大的大王必须先交`, tone: 'weak' };
+    }
+    if (step.mode === 'return') {
+      if (c.rank === 'J2' || c.rank === 'A') return { text: `${formatCard(c)} 太大了 · 还回去的牌必须 ≤10`, tone: 'invalid' };
+      return { text: `已选 ${formatCard(c)}（≤10 符合规则）· 点「确认还牌」看看结果`, tone: 'ready' };
+    }
+    return null;
+  }
+
+  if (lvl.kind === 'play') {
+    const pickedCodes = [...state.selected].sort((a, b) => a - b).map((i) => step.hand[i]);
+    const ev = evaluateHand(pickedCodes, lvl.level);
+    if (!ev.valid) {
+      const shortReason = shortenInvalidHint(pickedCodes.length, ev.reason);
+      return { text: `已选 ${pickedCodes.length} 张 · ${shortReason}`, tone: 'invalid' };
+    }
+    const best = ev.best;
+    const subTag = best.substitutions.length
+      ? `（${best.substitutions.map((s) => `${s.from}→${s.to}`).join(' ')}）`
+      : '';
+    if (step.center.cards.length > 0) {
+      const beat = canBeat(pickedCodes, step.center.cards, lvl.level);
+      if (beat.canBeat) {
+        const win = beat.winningPlay;
+        const winSub = win.substitutions.length
+          ? `（${win.substitutions.map((s) => `${s.from}→${s.to}`).join(' ')}）`
+          : '';
+        return { text: `✓ ${win.label}${winSub} · 比桌上的大，可以压住！`, tone: 'ready' };
+      }
+      return { text: `${best.label}${subTag} · 压不住桌上的牌`, tone: 'weak' };
+    }
+    return { text: `✓ ${best.label}${subTag} · 可以打出`, tone: 'ready' };
+  }
+
+  return null;
+}
+
+function shortenInvalidHint(count, fullReason) {
+  if (fullReason.includes('大小王')) return '万能红桃不能当大小王用';
+  if (count === 4) return '4 张只能出 4 张点数一样的炸弹';
+  if (count === 5) return '5 张只能出三带一对、5 张顺子或 5 张炸弹';
+  if (count === 6) return '顺子只能 5 张；6 张只能连对、连三或 6 炸';
+  if (count >= 7) return '顺子只能 5 张，7 张以上只能是同点炸弹';
+  return '暂不成合法组合，继续选牌';
+}
+
+/* ========== 渲染首次三图新手导览 & 每关大白话任务简报 ========== */
+function renderWelcomeModal() {
+  if (!state.welcomeOpen) {
+    dom.welcomeOverlay.hidden = true;
+    return;
+  }
+  dom.welcomeOverlay.hidden = false;
+  dom.welcomeCard.innerHTML = `
+    <div class="welcome-head">
+      <h2 id="welcome-heading">15 秒看懂掼蛋怎么玩</h2>
+      <p>完全没打过也没关系！先看懂下面 3 张小图，马上进牌桌手把手带你打完第一局。</p>
+    </div>
+
+    <div class="welcome-grid">
+      <div class="welcome-step-card">
+        <div class="welcome-step-title"><span class="welcome-step-num">1</span>谁是一伙的？</div>
+        <div class="welcome-diagram">
+          <div class="mini-team-grid">
+            <span></span><span class="mt-ally">对面队友</span><span></span>
+            <span class="mt-foe">左边对手</span><span class="mt-line"></span><span class="mt-foe">右边对手</span>
+            <span></span><span class="mt-ally">你（我方）</span><span></span>
+          </div>
+        </div>
+        <p class="welcome-caption">4 人分两队，<strong>坐你对面的是战友</strong>，左右是对手。目标是和你队友一起把牌出完！</p>
+      </div>
+
+      <div class="welcome-step-card">
+        <div class="welcome-step-title"><span class="welcome-step-num">2</span>怎么才算赢？</div>
+        <div class="welcome-diagram">
+          <div class="mini-ladder-row">
+            <span class="ml-pill is-gold">第 1 个出完</span>
+            <span>➜</span>
+            <span class="ml-pill">全队升级</span>
+          </div>
+          <div class="mini-ladder-row tabular">
+            <span class="ml-pill">2</span><span>→</span>
+            <span class="ml-pill">5</span><span>→</span>
+            <span class="ml-pill">…</span><span>→</span>
+            <span class="ml-pill is-gold">打过 A 赢全场</span>
+          </div>
+        </div>
+        <p class="welcome-caption">先把牌出光拿第 1 名；按你和队友的名次从 2 一路升级，<strong>先打过 A 赢整场！</strong></p>
+      </div>
+
+      <div class="welcome-step-card">
+        <div class="welcome-step-title"><span class="welcome-step-num">3</span>轮到我怎么出？</div>
+        <div class="welcome-diagram">
+          <div style="display:flex;align-items:center;gap:8px;">
+            ${renderCardRowHTML(['S8', 'C8'], { level: '2', size: 'xs', hideLevelBadges: true, compact: true })}
+            <span style="font-weight:800;color:#f5cc5d;">➜</span>
+            ${renderCardRowHTML(['HK', 'DK'], { level: '2', size: 'xs', hideLevelBadges: true, compact: true })}
+          </div>
+          <span style="font-size:11.5px;color:#c9e8d9;">压得住就出更大同形状 · 压不住点「跳过（不出）」</span>
+        </div>
+        <p class="welcome-caption">先点选下方要打的牌（点中会上移），再点<strong>「出牌」</strong>；压不住就点<strong>「跳过（不出）」</strong>！</p>
+      </div>
+    </div>
+
+    <div class="welcome-cta-row">
+      <button type="button" class="modal-btn-primary" id="btn-welcome-start">我懂了，手把手打第 ${currentLevel().id} 关 →</button>
+    </div>
+  `;
+}
+
+function renderBriefingModal() {
+  if (!state.briefingOpen || state.welcomeOpen) {
+    dom.briefingOverlay.hidden = true;
+    return;
+  }
+  const lvl = currentLevel();
+  dom.briefingOverlay.hidden = false;
+  dom.briefingCard.innerHTML = `
+    <div class="brief-meta">
+      <span class="brief-meta-pill">${lvl.act}</span>
+      <span class="tabular">第 ${lvl.id} / ${CAMPAIGN_LEVELS.length} 关</span>
+    </div>
+    <h2 class="brief-title">${lvl.title}</h2>
+    <div class="brief-situation">${lvl.briefing}</div>
+    <div class="brief-actions">
+      <button type="button" class="modal-btn-primary" id="btn-briefing-go">开始本关 →</button>
+    </div>
+  `;
 }
 
 function renderHUD() {
@@ -237,7 +596,7 @@ function renderHUD() {
   dom.soundLabel.textContent = sound.enabled ? '音效' : '静音';
 }
 
-function renderSeat(el, seat, isAlly = false) {
+function renderSeat(el, seat, { isAlly = false, spotlight = false, spotlightLabel = '', overrideBubble = '' } = {}) {
   if (!seat) {
     el.innerHTML = '';
     return;
@@ -248,10 +607,13 @@ function renderSeat(el, seat, isAlly = false) {
   const countHTML = typeof seat.count === 'number'
     ? `<span class="seat-count tabular">${seat.count} 张</span>`
     : '';
-  const bubbleHTML = seat.bubble ? `<div class="speech-bubble">${seat.bubble}</div>` : '';
+  const bubbleText = overrideBubble || seat.bubble;
+  const bubbleHTML = bubbleText ? `<div class="speech-bubble">${bubbleText}</div>` : '';
+  const spotTagHTML = spotlight && spotlightLabel ? `<span class="spotlight-tag">${spotlightLabel}</span>` : '';
 
   el.innerHTML = `
-    <div class="seat-card${isAlly ? ' is-ally' : ''}">
+    ${spotTagHTML}
+    <div class="seat-card${isAlly ? ' is-ally' : ''}${spotlight ? ' is-spotlight' : ''}">
       <span class="seat-avatar">${seat.name[0]}</span>
       <span class="seat-name">${seat.name}</span>
       ${countHTML}
@@ -261,26 +623,42 @@ function renderSeat(el, seat, isAlly = false) {
   `;
 }
 
+function wrapWithPointer(btnHTML, show, label) {
+  if (!show) return btnHTML;
+  return `<span class="btn-pointer-wrap"><span class="float-pointer btn-pointer" aria-hidden="true"><span>${label}</span>${downPointerSvg()}</span>${btnHTML}</span>`;
+}
+
 function renderBoard() {
   const lvl = currentLevel();
+  const step = currentStep();
   const isCompactViewport = window.innerWidth <= 720;
   const handCardSize = isCompactViewport ? 'md' : 'lg';
   const centerCardSize = isCompactViewport ? 'sm' : 'md';
+  const blocked = isBlockingModalOpen();
+  const activeSpotlight = !state.busy && !state.replayState && !blocked ? step?.spotlight || '' : '';
+  const spotLabel = step?.spotlightLabel || '';
+  const hideBadges = !lvl.showWildInPlaque && lvl.id <= 2;
 
-  // 左上角级牌牌匾
+  // 左上角牌匾（前 2 关先不提前暴露“万能”，降低认知负荷）
   if (!state.promoteAnimActive) {
-    dom.plaqueRank.textContent = `打 ${lvl.level}`;
-    dom.plaqueWild.textContent = `♥${lvl.level} 万能`;
+    dom.plaqueRank.textContent = lvl.id === 3 ? `当前打 5（5 比 A 大）` : `当前打 ${lvl.level}`;
+    if (lvl.showWildInPlaque) {
+      dom.plaqueWild.hidden = false;
+      dom.plaqueWild.textContent = `♥${lvl.level} 万能`;
+    } else {
+      dom.plaqueWild.hidden = true;
+    }
   }
+  dom.levelPlaque.classList.toggle('is-spotlight', activeSpotlight === 'plaque');
   dom.actBadge.textContent = lvl.act;
 
-  // 右上角：第 7 关显示手数跳动计数，其他关显示当前步数徽章
+  // 右上角动态计数 / 回合进度
   if (lvl.kind === 'group') {
     const cls = state.groupHandCount <= 4 ? 'is-win' : state.groupHandCount <= 6 ? 'is-better' : '';
     const mood = state.groupHandCount <= 4 ? '稳赢！' : state.groupHandCount <= 6 ? '好转！' : '难赢';
-    dom.cornerRight.innerHTML = `<div class="hand-count-meter tabular ${cls}">当前：${state.groupHandCount} 手（${mood}）</div>`;
+    dom.cornerRight.innerHTML = `<div class="hand-count-meter tabular ${cls}${activeSpotlight === 'meter' ? ' is-spotlight' : ''}">当前：${state.groupHandCount} 次出完（${mood}）</div>`;
   } else if ((lvl.kind === 'play' || lvl.kind === 'tribute') && lvl.steps.length > 1) {
-    dom.cornerRight.innerHTML = `<span class="act-badge tabular">回合 ${state.stepIdx + 1} / ${lvl.steps.length}</span>`;
+    dom.cornerRight.innerHTML = `<span class="act-badge tabular">步骤 ${state.stepIdx + 1} / ${lvl.steps.length}</span>`;
   } else {
     dom.cornerRight.innerHTML = '';
   }
@@ -293,18 +671,33 @@ function renderBoard() {
     dom.impactBanner.hidden = true;
   }
 
-  // 按关卡类型渲染座位、中央桌面、手牌与按钮
+  // 步骤教练条
+  const coach = computeCoachDirective();
+  dom.coachBar.className = `coach-bar${coach.tone ? ` is-${coach.tone}` : ''}`;
+  dom.coachBar.innerHTML = `<span class="coach-step-tag">${coach.stepTag}</span><span>${coach.text}</span>`;
+
+  // 实时选牌预览胶囊
+  const preview = computeSelectionPreview();
+  if (preview) {
+    dom.previewPill.hidden = false;
+    dom.previewPill.textContent = preview.text;
+    dom.previewPill.className = `preview-pill is-${preview.tone}`;
+  } else {
+    dom.previewPill.hidden = true;
+  }
+
   if (lvl.kind === 'play') {
-    renderPlayLevel(lvl, handCardSize, centerCardSize, isCompactViewport);
+    renderPlayLevel(lvl, handCardSize, centerCardSize, isCompactViewport, activeSpotlight, spotLabel, coach, preview, hideBadges);
   } else if (lvl.kind === 'tribute') {
-    renderTributeLevel(lvl, handCardSize, centerCardSize, isCompactViewport);
+    renderTributeLevel(lvl, handCardSize, centerCardSize, isCompactViewport, activeSpotlight, spotLabel, coach, preview);
   } else if (lvl.kind === 'group') {
-    renderGroupLevel(lvl, handCardSize, isCompactViewport);
+    renderGroupLevel(lvl, coach, preview);
   } else if (lvl.kind === 'memory') {
     renderMemoryLevel(lvl, centerCardSize);
   }
 
-  // 过关浮层
+  renderWelcomeModal();
+  renderBriefingModal();
   if (state.clearModalOpen) {
     renderClearModal(lvl);
   } else {
@@ -313,14 +706,33 @@ function renderBoard() {
   }
 }
 
-function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile) {
+function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile, spotlight, spotLabel, coach, preview, hideBadges) {
   const step = currentStep();
+  const rp = state.replayState;
+  const blocked = isBlockingModalOpen();
   const seats = step.seats;
-  renderSeat(dom.seatTop, seats.top, true);
-  renderSeat(dom.seatLeft, seats.left, false);
-  renderSeat(dom.seatRight, seats.right, false);
 
-  const centerData = state.centerPlayOverride || step.center;
+  renderSeat(dom.seatTop, seats.top, {
+    isAlly: true,
+    spotlight: spotlight === 'seat-top',
+    spotlightLabel: spotLabel,
+    overrideBubble: rp?.partnerBubble || '',
+  });
+  renderSeat(dom.seatLeft, seats.left, {
+    spotlight: spotlight === 'seat-left',
+    spotlightLabel: spotLabel,
+    overrideBubble: rp && rp.seat === 'left' ? rp.bubble : '',
+  });
+  renderSeat(dom.seatRight, seats.right, {
+    spotlight: spotlight === 'seat-right',
+    spotlightLabel: spotLabel,
+    overrideBubble: rp && rp.seat === 'right' ? rp.bubble : '',
+  });
+
+  const centerData = rp
+    ? { label: rp.label, cards: rp.cards || [], from: rp.seat }
+    : state.centerPlayOverride || step.center;
+
   dom.centerContent.innerHTML = `
     <span class="center-play-label">${centerData.label}</span>
     ${
@@ -328,6 +740,7 @@ function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile) {
         ? renderCardRowHTML(centerData.cards, {
             level: lvl.level,
             size: centerCardSize,
+            hideLevelBadges: hideBadges,
             compact: isMobile && centerData.cards.length >= 5,
             flyFrom: centerData.from || '',
             morphMap: centerData.morphMap || {},
@@ -336,82 +749,107 @@ function renderPlayLevel(lvl, handCardSize, centerCardSize, isMobile) {
     }
   `;
 
-  // 提示气泡
-  const promptText = state.promptOverride ? state.promptOverride.text : step.prompt;
-  dom.promptPill.textContent = promptText;
-  dom.promptPill.className = `prompt-pill${state.promptOverride ? ` is-${state.promptOverride.tone}` : ''}`;
-
-  // 手牌引导高亮（若点击了提示则也高亮标准解）
   const guided = new Set(step.guidedIndices || []);
-  if (state.hintRevealed && Array.isArray(step.expectedSolution)) {
-    const remainingTargets = [...step.expectedSolution];
-    step.hand.forEach((code, idx) => {
-      const pos = remainingTargets.indexOf(code);
-      if (pos >= 0) {
-        guided.add(idx);
-        remainingTargets.splice(pos, 1);
-      }
-    });
+  if (state.rescueActive && Array.isArray(step.expectedSolution)) {
+    getTargetIndices(step.hand, step.expectedSolution).forEach((i) => guided.add(i));
   }
 
   const visibleHand = state.playedIndices.size > 0
     ? step.hand.filter((_, idx) => !state.playedIndices.has(idx))
     : step.hand;
 
+  const showCardPointer = !blocked && !state.busy && !rp && state.playedIndices.size === 0 ? coach.pointerCardIndex : -1;
+
   dom.handTray.innerHTML = visibleHand.length
     ? renderCardRowHTML(visibleHand, {
         level: lvl.level,
         size: handCardSize,
+        hideLevelBadges: hideBadges,
         fan: visibleHand.length >= 7 || (isMobile && visibleHand.length >= 6),
         fanDense: visibleHand.length >= 10,
-        interactive: true,
-        selectedIndices: state.selected,
-        guidedIndices: state.playedIndices.size > 0 ? new Set() : guided,
-        dimNonGuided: state.playedIndices.size === 0 && ((step.guidedIndices && step.guidedIndices.length > 0) || step.guidePass),
+        interactive: !rp,
+        selectedIndices: rp ? new Set() : state.selected,
+        guidedIndices: rp || state.playedIndices.size > 0 ? new Set() : guided,
+        dimNonGuided: !rp && state.playedIndices.size === 0 && ((step.guidedIndices && step.guidedIndices.length > 0) || step.guidePass),
         wiggleIndices: state.wiggle,
+        flashHand: state.flashHand,
+        pointerIndex: showCardPointer,
+        pointerLabel: coach.pointerCardLabel || '点我选中',
       })
-    : '<span class="center-play-label">手牌已出完！</span>';
+    : '<span class="center-play-label">手牌已全部出完！</span>';
 
-  const canPlayNow = !state.busy && state.selected.size > 0;
+  if (rp) {
+    dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-retry" data-action="retry-step">↺ 换一招试试</button>`;
+    return;
+  }
+
+  const hasCards = state.selected.size > 0;
+  const readyPulse = !state.busy && hasCards && (preview?.tone === 'ready' || coach.pointerButton === 'play');
+  const passBtnHTML = step.allowPass
+    ? wrapWithPointer(
+        `<button type="button" class="g-btn g-btn-secondary${step.guidePass || coach.pointerButton === 'pass' ? ' is-guided' : ''}" data-action="pass" ${state.busy ? 'disabled' : ''}>跳过（不出）</button>`,
+        !blocked && !state.busy && coach.pointerButton === 'pass',
+        coach.pointerBtnLabel || '点这里跳过',
+      )
+    : '';
+
+  const playBtnHTML = wrapWithPointer(
+    `<button type="button" class="g-btn g-btn-primary${!hasCards ? ' is-soft-muted' : ''}${readyPulse ? ' is-ready-pulse' : ''}" data-action="play" ${state.busy ? 'disabled' : ''}>出牌</button>`,
+    !blocked && !state.busy && coach.pointerButton === 'play',
+    coach.pointerBtnLabel || '点这里出牌！',
+  );
+
   dom.actionBar.innerHTML = `
-    <button type="button" class="g-btn g-btn-ghost" data-action="hint" ${state.busy ? 'disabled' : ''}>提示</button>
-    ${
-      step.allowPass
-        ? `<button type="button" class="g-btn g-btn-secondary${step.guidePass ? ' is-guided' : ''}" data-action="pass" ${state.busy ? 'disabled' : ''}>不出</button>`
-        : ''
-    }
-    <button type="button" class="g-btn g-btn-secondary" data-action="clear" ${state.busy || state.selected.size === 0 ? 'disabled' : ''}>重选</button>
-    <button type="button" class="g-btn g-btn-primary" data-action="play" ${canPlayNow ? '' : 'disabled'}>出牌</button>
+    <button type="button" class="g-btn g-btn-rescue" data-action="rescue" ${state.busy ? 'disabled' : ''}>教我点哪</button>
+    ${passBtnHTML}
+    <button type="button" class="g-btn g-btn-secondary" data-action="clear" ${state.busy || !hasCards ? 'disabled' : ''}>取消重选</button>
+    ${playBtnHTML}
   `;
 }
 
-function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile) {
+function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile, spotlight, spotLabel, coach, preview) {
   const step = currentStep();
-  renderSeat(dom.seatTop, step.seats.top, true);
-  renderSeat(dom.seatLeft, step.seats.left, false);
-  renderSeat(dom.seatRight, step.seats.right, false);
+  const rp = state.replayState;
+  const blocked = isBlockingModalOpen();
+
+  renderSeat(dom.seatTop, step.seats.top, { isAlly: true });
+  renderSeat(dom.seatLeft, step.seats.left, {
+    spotlight: spotlight === 'seat-left',
+    spotlightLabel: spotLabel,
+    overrideBubble: rp && rp.seat === 'left' ? rp.bubble : '',
+  });
+  renderSeat(dom.seatRight, step.seats.right, {});
 
   const hand = state.tributeHandOverride || step.hand;
 
   if (step.mode === 'anti') {
+    const antiBtn = wrapWithPointer(
+      `<button type="button" class="anti-tribute-btn" data-action="anti-tribute" ${state.busy ? 'disabled' : ''}>双大王免交！</button>`,
+      !blocked && !state.busy && coach.pointerButton === 'anti-tribute',
+      coach.pointerBtnLabel || '点这里免交！',
+    );
     dom.centerContent.innerHTML = state.centerPlayOverride
       ? `<span class="center-play-label">${state.centerPlayOverride.label}</span>${renderCardRowHTML(state.centerPlayOverride.cards, { level: lvl.level, size: centerCardSize, flyFrom: 'bottom' })}`
-      : `<button type="button" class="anti-tribute-btn" data-action="anti-tribute" ${state.busy ? 'disabled' : ''}>双大王抗贡！</button>`;
+      : antiBtn;
   } else {
-    const centerData = state.centerPlayOverride || { label: '挑出除 ♥6 外的最大单牌飞给头游', cards: [] };
+    const defaultLabel = step.mode === 'pay' ? '挑出除万能 ♥6 外的最大单牌交给对手' : '挑 1 张 ≤10 的小牌还回去（避开 5 和 10）';
+    const centerData = rp
+      ? { label: rp.label, cards: rp.cards || [], from: rp.seat }
+      : state.centerPlayOverride || { label: defaultLabel, cards: [] };
     dom.centerContent.innerHTML = `
       <span class="center-play-label">${centerData.label}</span>
       ${
         centerData.cards.length
-          ? renderCardRowHTML(centerData.cards, { level: lvl.level, size: centerCardSize, flyFrom: centerData.from || 'bottom' })
+          ? renderCardRowHTML(centerData.cards, {
+              level: lvl.level,
+              size: centerCardSize,
+              compact: isMobile && centerData.cards.length >= 5,
+              flyFrom: centerData.from || 'bottom',
+            })
           : ''
       }
     `;
   }
-
-  const promptText = state.promptOverride ? state.promptOverride.text : step.prompt;
-  dom.promptPill.textContent = promptText;
-  dom.promptPill.className = `prompt-pill${state.promptOverride ? ` is-${state.promptOverride.tone}` : ''}`;
 
   const exemptSet = new Set();
   if (step.mode === 'pay') {
@@ -421,30 +859,50 @@ function renderTributeLevel(lvl, handCardSize, centerCardSize, isMobile) {
   }
 
   const guided = new Set(step.guidedIndices || []);
+  if (state.rescueActive && Array.isArray(step.expectedSolution)) {
+    getTargetIndices(hand, step.expectedSolution).forEach((i) => guided.add(i));
+  }
+
   dom.handTray.innerHTML = renderCardRowHTML(hand, {
     level: lvl.level,
     size: handCardSize,
-    fan: isMobile,
-    interactive: step.mode === 'pay',
-    selectedIndices: state.selected,
-    guidedIndices: guided,
+    fan: isMobile && hand.length >= 6,
+    interactive: !rp && (step.mode === 'pay' || step.mode === 'return'),
+    selectedIndices: rp ? new Set() : state.selected,
+    guidedIndices: rp ? new Set() : guided,
     exemptIndices: exemptSet,
     wiggleIndices: state.wiggle,
+    flashHand: state.flashHand,
+    pointerIndex: !blocked && !state.busy && !rp ? coach.pointerCardIndex : -1,
+    pointerLabel: coach.pointerCardLabel || '点我选中',
   });
 
+  if (rp) {
+    dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-retry" data-action="retry-step">↺ 换一招试试</button>`;
+    return;
+  }
+
   if (step.mode === 'anti') {
-    dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-primary" data-action="anti-tribute" ${state.busy ? 'disabled' : ''}>拍下双大王抗贡！</button>`;
+    dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-primary is-ready-pulse" data-action="anti-tribute" ${state.busy ? 'disabled' : ''}>拍下双大王免交！</button>`;
   } else {
+    const label = step.mode === 'pay' ? '确认交牌' : '确认还牌';
+    const hasCards = state.selected.size > 0;
+    const playBtn = wrapWithPointer(
+      `<button type="button" class="g-btn g-btn-primary${!hasCards ? ' is-soft-muted' : ''}${hasCards && preview?.tone === 'ready' ? ' is-ready-pulse' : ''}" data-action="play" ${state.busy ? 'disabled' : ''}>${label}</button>`,
+      !blocked && !state.busy && coach.pointerButton === 'play',
+      coach.pointerBtnLabel || `点这里${label}！`,
+    );
     dom.actionBar.innerHTML = `
-      <button type="button" class="g-btn g-btn-ghost" data-action="hint" ${state.busy ? 'disabled' : ''}>提示</button>
-      <button type="button" class="g-btn g-btn-primary" data-action="play" ${state.busy || state.selected.size === 0 ? 'disabled' : ''}>确认进贡</button>
+      <button type="button" class="g-btn g-btn-rescue" data-action="rescue" ${state.busy ? 'disabled' : ''}>教我点哪</button>
+      ${playBtn}
     `;
   }
 }
 
-function renderGroupLevel(lvl, handCardSize, isMobile) {
+function renderGroupLevel(lvl, coach, preview) {
   const step = currentStep();
-  renderSeat(dom.seatTop, { name: '理牌助手', count: state.groupRemaining.length, badge: `已合 ${state.groupCollected.length}/3 组`, badgeTone: 'gold', bubble: '把散牌合拢，手数越少越稳赢！' }, true);
+  const blocked = isBlockingModalOpen();
+  renderSeat(dom.seatTop, { name: '理牌助手', count: state.groupRemaining.length, badge: `已合 ${state.groupCollected.length}/3 组`, badgeTone: 'gold', bubble: '把散牌合拢，出牌次数越少越稳赢！' }, { isAlly: true });
   renderSeat(dom.seatLeft, null);
   renderSeat(dom.seatRight, null);
 
@@ -457,24 +915,11 @@ function renderGroupLevel(lvl, handCardSize, isMobile) {
           </div>`,
         )
         .join('')}</div>`
-    : `<span class="center-play-label">下方点选能合拢的大牌组合，看右上角手数跳变！</span>`;
+    : `<span class="center-play-label">把下面发金光的牌合成一组，看右上角出牌次数跳变！</span>`;
 
   dom.centerContent.innerHTML = slotsHTML;
 
-  const promptText = state.promptOverride ? state.promptOverride.text : step.prompt;
-  dom.promptPill.textContent = promptText;
-  dom.promptPill.className = `prompt-pill${state.promptOverride ? ` is-${state.promptOverride.tone}` : ''}`;
-
-  // 高亮本步可合拢的牌（零学习负荷！）
-  const guided = new Set();
-  const targetPool = [...step.targetCodes];
-  state.groupRemaining.forEach((code, idx) => {
-    const pos = targetPool.indexOf(code);
-    if (pos >= 0) {
-      guided.add(idx);
-      targetPool.splice(pos, 1);
-    }
-  });
+  const guided = new Set(getTargetIndices(state.groupRemaining, step.targetCodes));
 
   dom.handTray.innerHTML = renderCardRowHTML(state.groupRemaining, {
     level: lvl.level,
@@ -486,18 +931,28 @@ function renderGroupLevel(lvl, handCardSize, isMobile) {
     guidedIndices: guided,
     dimNonGuided: true,
     wiggleIndices: state.wiggle,
+    flashHand: state.flashHand,
+    pointerIndex: !blocked && !state.busy ? coach.pointerCardIndex : -1,
+    pointerLabel: coach.pointerCardLabel || '点我选中',
   });
+
+  const hasCards = state.selected.size > 0;
+  const mergeBtn = wrapWithPointer(
+    `<button type="button" class="g-btn g-btn-primary${!hasCards ? ' is-soft-muted' : ''}${hasCards && preview?.tone === 'ready' ? ' is-ready-pulse' : ''}" data-action="group-merge" ${state.busy ? 'disabled' : ''}>合拢一手</button>`,
+    !blocked && !state.busy && coach.pointerButton === 'group-merge',
+    coach.pointerBtnLabel || '点这里合拢！',
+  );
 
   dom.actionBar.innerHTML = `
     <button type="button" class="g-btn g-btn-secondary" data-action="auto-pick-group" ${state.busy ? 'disabled' : ''}>一键选中本组</button>
-    <button type="button" class="g-btn g-btn-primary" data-action="group-merge" ${state.busy || state.selected.size === 0 ? 'disabled' : ''}>合拢一手</button>
+    ${mergeBtn}
   `;
 }
 
 function renderMemoryLevel(lvl, centerCardSize) {
-  renderSeat(dom.seatTop, { name: '队友', bubble: state.memPhase === 'playing' ? '紧盯王和红桃 6！' : '凭直觉选答案！' }, true);
-  renderSeat(dom.seatLeft, { name: '上家' }, false);
-  renderSeat(dom.seatRight, { name: '下家' }, false);
+  renderSeat(dom.seatTop, { name: '队友', bubble: state.memPhase === 'playing' ? '只数大王和红桃 6！' : '凭印象点选答案！' }, { isAlly: true });
+  renderSeat(dom.seatLeft, { name: '左边对手' });
+  renderSeat(dom.seatRight, { name: '右边对手' });
 
   if (state.memPhase === 'playing') {
     const r = lvl.rounds[state.memRoundIdx];
@@ -510,9 +965,7 @@ function renderMemoryLevel(lvl, centerCardSize) {
         morphMap: r.morphMap || {},
       })}
     `;
-    dom.promptPill.textContent = `别背 108 张！只盯 4 张王和 2 张 ♥6（${state.memRoundIdx + 1}/${lvl.rounds.length}）`;
-    dom.promptPill.className = 'prompt-pill';
-    dom.handTray.innerHTML = `<span class="center-play-label">观察飞过的大牌… 即将作答</span>`;
+    dom.handTray.innerHTML = `<span class="center-play-label">紧盯飞过的大王与红桃 6… 播完立刻作答</span>`;
     dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-secondary" data-action="mem-skip">记好了，直接答题</button>`;
   } else {
     const qHTML = lvl.questions
@@ -540,19 +993,17 @@ function renderMemoryLevel(lvl, centerCardSize) {
       .join('');
 
     dom.centerContent.innerHTML = `<div class="memory-quiz-row">${qHTML}</div>`;
-    dom.promptPill.textContent = state.promptOverride ? state.promptOverride.text : '选出两题正确答案即刻通关！';
-    dom.promptPill.className = `prompt-pill${state.promptOverride ? ` is-${state.promptOverride.tone}` : ''}`;
     dom.handTray.innerHTML = '';
     dom.actionBar.innerHTML = `<button type="button" class="g-btn g-btn-secondary" data-action="mem-replay">重放 3 轮</button>`;
   }
 }
 
-/* ========== 过关庆典与第 10 关通关证 ========== */
+/* ========== 过关“刚才发生了什么？” + 行话解锁 + 毕业证 ========== */
 function triggerConfetti() {
   const colors = ['#e5b754', '#2a8f68', '#c43a2b', '#f7f4ed', '#8be0b8'];
-  dom.confettiLayer.innerHTML = Array.from({ length: 28 }, (_, i) => {
-    const left = Math.round((i / 28) * 100 + (i % 3) * 1.4);
-    const delay = (i % 7) * 65;
+  dom.confettiLayer.innerHTML = Array.from({ length: 30 }, (_, i) => {
+    const left = Math.round((i / 30) * 100 + (i % 3) * 1.2);
+    const delay = (i % 7) * 60;
     const color = colors[i % colors.length];
     return `<span class="confetti-piece" style="left:${left}%;background:${color};animation-delay:${delay}ms;"></span>`;
   }).join('');
@@ -577,83 +1028,102 @@ function renderClearModal(lvl) {
   dom.clearOverlay.hidden = false;
   const stars = state.levelMistakes === 0 ? '★★★' : state.levelMistakes === 1 ? '★★☆' : '★☆☆';
 
-  // 第 10 关终极通关证
+  const jargonHTML = Array.isArray(lvl.jargonUnlock) && lvl.jargonUnlock.length
+    ? `<div class="jargon-unlock-box">
+        <div class="jargon-unlock-head">顺便记个牌桌行话（刚才你已经亲手玩懂啦）</div>
+        <div class="jargon-unlock-list">
+          ${lvl.jargonUnlock.map((j) => `<div><strong>${j.term}</strong> ＝ ${j.def}</div>`).join('')}
+        </div>
+      </div>`
+    : '';
+
   if (lvl.isBoss) {
     const totalDone = save.completed.length;
     const totalMistakes = Object.values(save.mistakes).reduce((a, b) => a + b, 0);
-    const title = totalMistakes <= 2 ? '掼蛋过 A 大师' : totalMistakes <= 6 ? '课题组大牌手' : '牌桌新锐主力';
+    const title = totalMistakes <= 3 ? '掼蛋过 A 大师' : totalMistakes <= 8 ? '课题组大牌手' : '牌桌实战主力';
     dom.clearCard.innerHTML = `
-      <div class="clear-stars" aria-label="三星通关">${stars}</div>
-      <h2 class="clear-title">科研掼蛋通关证</h2>
+      <div class="clear-stars" aria-label="通关星级">${stars}</div>
+      <h2 class="clear-title">科研掼蛋毕业证</h2>
+      <div class="clear-summary-strip">${lvl.clearSummary}</div>
       <div class="clear-tagline">${lvl.clearTakeaway}</div>
+      ${jargonHTML}
       <div class="diploma-stats tabular">
-        <div class="diploma-stat"><span class="diploma-stat-val">${totalDone} / 10</span><span class="diploma-stat-key">关卡完成</span></div>
+        <div class="diploma-stat"><span class="diploma-stat-val">${totalDone} / ${CAMPAIGN_LEVELS.length}</span><span class="diploma-stat-key">关卡全通</span></div>
         <div class="diploma-stat"><span class="diploma-stat-val">${totalMistakes} 次</span><span class="diploma-stat-key">累计失误</span></div>
-        <div class="diploma-stat"><span class="diploma-stat-val">${title}</span><span class="diploma-stat-key">获得段位</span></div>
+        <div class="diploma-stat"><span class="diploma-stat-val">${title}</span><span class="diploma-stat-key">授予段位</span></div>
+      </div>
+      <div class="diploma-badges">
+        <span class="diploma-badge">✓ 核心规则</span>
+        <span class="diploma-badge">✓ 炸弹与进还贡</span>
+        <span class="diploma-badge">✓ 助攻与牌语配合</span>
+        <span class="diploma-badge">✓ 过 A 决胜</span>
       </div>
       <div class="clear-actions">
-        <button type="button" class="modal-btn-secondary" data-modal-action="replay-all">从头再玩</button>
+        <button type="button" class="modal-btn-secondary" data-modal-action="replay-all">重刷全关</button>
         <button type="button" class="modal-btn-primary" data-modal-action="open-sandbox">打开自由试牌</button>
       </div>
     `;
     return;
   }
 
-  // 第 1 关附带可选 3 态升级胶囊
   const upgradeNotes = {
-    double: '头游 + 二游（双下）→ 连升 3 级',
-    single: '头游 + 三游（单下）→ 稳升 2 级',
-    hold: '头游 + 末游（保级）→ 只升 1 级',
+    double: '你和队友拿第 1、2 名（双下）→ 连升 3 级',
+    single: '拿第 1、3 名（单下）→ 稳升 2 级',
+    hold: '拿第 1、4 名（保级）→ 只升 1 级',
   };
   const upgradeWidgetHTML = lvl.clearUpgradeToggle
     ? `<div class="mini-upgrade-pills">
-        <button type="button" class="mini-up-btn${state.clearUpgradeTab === 'double' ? ' is-active' : ''}" data-up-tab="double">双下 +3</button>
-        <button type="button" class="mini-up-btn${state.clearUpgradeTab === 'single' ? ' is-active' : ''}" data-up-tab="single">单下 +2</button>
-        <button type="button" class="mini-up-btn${state.clearUpgradeTab === 'hold' ? ' is-active' : ''}" data-up-tab="hold">保级 +1</button>
+        <button type="button" class="mini-up-btn${state.clearUpgradeTab === 'double' ? ' is-active' : ''}" data-up-tab="double">1+2名 (+3级)</button>
+        <button type="button" class="mini-up-btn${state.clearUpgradeTab === 'single' ? ' is-active' : ''}" data-up-tab="single">1+3名 (+2级)</button>
+        <button type="button" class="mini-up-btn${state.clearUpgradeTab === 'hold' ? ' is-active' : ''}" data-up-tab="hold">1+4名 (+1级)</button>
       </div>
       <div class="mini-up-note">${upgradeNotes[state.clearUpgradeTab]}</div>`
     : '';
 
+  const nextLvl = CAMPAIGN_LEVELS[state.levelIdx + 1];
+  const nextLabel = nextLvl ? `下一关：第 ${nextLvl.id} 关 · ${nextLvl.title} →` : '下一关 →';
+
   dom.clearCard.innerHTML = `
     <div class="clear-stars" aria-label="过关星级">${stars}</div>
-    <h2 class="clear-title">第 ${lvl.id} 关通过 · ${lvl.title}</h2>
+    <h2 class="clear-title">第 ${lvl.id} 关通过！</h2>
+    <div class="clear-summary-strip">${lvl.clearSummary}</div>
     <div class="clear-tagline">${lvl.clearTakeaway}</div>
+    ${jargonHTML}
     ${upgradeWidgetHTML}
     <div class="clear-actions">
       <button type="button" class="modal-btn-secondary" data-modal-action="replay-level">再练一次</button>
-      <button type="button" class="modal-btn-primary" data-modal-action="next-level">下一关 →</button>
+      <button type="button" class="modal-btn-primary" data-modal-action="next-level">${nextLabel}</button>
     </div>
   `;
 }
 
-/* ========== 玩家出牌 / 过牌 / 抗贡 / 合拢核心交互 ========== */
-function triggerWrong(msg, failDemo = null) {
+/* ========== 玩家出牌 / 空选温柔引导 / 战术后果回放 ========== */
+function triggerEmptySelectionGuide() {
+  sound.playSelect();
+  state.flashHand = true;
+  state.promptOverride = { text: '先点下面你想打的扑克牌（点中后会往上抬起），再点「出牌」！', tone: 'error' };
+  renderBoard();
+  after(800, () => {
+    state.flashHand = false;
+    renderBoard();
+  });
+}
+
+function triggerWrong(msg, failReplay = null) {
   state.levelMistakes += 1;
   sound.playError();
-  state.wiggle = new Set(state.selected);
-  state.promptOverride = { text: msg, tone: 'error' };
 
-  if (failDemo) {
-    state.busy = true;
-    state.centerPlayOverride = {
-      label: `${failDemo.seat === 'right' ? '下家' : '上家'}反手偷跑！`,
-      cards: failDemo.cards,
-      from: failDemo.seat,
-    };
+  if (failReplay) {
+    state.selected.clear();
+    state.wiggle.clear();
+    state.replayState = failReplay;
+    pulseBoard();
     renderBoard();
-    const seatEl = failDemo.seat === 'right' ? dom.seatRight : dom.seatLeft;
-    const bubble = seatEl.querySelector('.speech-bubble');
-    if (bubble) bubble.textContent = failDemo.bubble;
-    after(1250, () => {
-      state.busy = false;
-      state.wiggle.clear();
-      state.selected.clear();
-      state.centerPlayOverride = null;
-      renderBoard();
-    });
     return;
   }
 
+  state.wiggle = new Set(state.selected);
+  state.promptOverride = { text: msg, tone: 'error' };
   renderBoard();
   after(420, () => {
     state.wiggle.clear();
@@ -662,15 +1132,25 @@ function triggerWrong(msg, failDemo = null) {
 }
 
 function handlePlayAction(actionType = 'play') {
-  if (state.busy || state.clearModalOpen) return;
+  if (state.busy || isBlockingModalOpen()) return;
   const lvl = currentLevel();
   const step = currentStep();
 
-  // 第 6 关 6b 抗贡按钮
+  if (actionType === 'retry-step') {
+    state.replayState = null;
+    state.promptOverride = null;
+    state.selected.clear();
+    sound.playSelect();
+    renderBoard();
+    return;
+  }
+
+  if (state.replayState) return;
+
   if (lvl.kind === 'tribute' && actionType === 'anti-tribute') {
     state.busy = true;
-    state.centerPlayOverride = { label: '双大王亮牌抗贡！免进贡，头游先出！', cards: ['J2', 'J2'], from: 'bottom' };
-    state.impactText = '双大王抗贡成功！免交牌！';
+    state.centerPlayOverride = { label: '双大王亮牌免交！本局由上局第 1 名先出！', cards: ['J2', 'J2'], from: 'bottom' };
+    state.impactText = '双大王免交成功！直接抗贡！';
     sound.playImpact();
     pulseBoard();
     renderBoard();
@@ -678,20 +1158,17 @@ function handlePlayAction(actionType = 'play') {
     return;
   }
 
-  // 第 7 关理牌合拢
   if (lvl.kind === 'group') {
     if (actionType === 'auto-pick-group') {
-      state.selected.clear();
-      const targetPool = [...step.targetCodes];
-      state.groupRemaining.forEach((code, idx) => {
-        const pos = targetPool.indexOf(code);
-        if (pos >= 0) {
-          state.selected.add(idx);
-          targetPool.splice(pos, 1);
-        }
-      });
+      state.selected = new Set(getTargetIndices(state.groupRemaining, step.targetCodes));
+      state.promptOverride = null;
       sound.playSelect();
       renderBoard();
+      return;
+    }
+
+    if (state.selected.size === 0) {
+      triggerEmptySelectionGuide();
       return;
     }
 
@@ -704,7 +1181,6 @@ function handlePlayAction(actionType = 'play') {
     }
 
     state.busy = true;
-    // 从剩余手牌中移除所选牌
     const removeSet = new Set(state.selected);
     state.groupRemaining = state.groupRemaining.filter((_, idx) => !removeSet.has(idx));
     state.groupCollected.push({ label: step.groupLabel, cards: pickedCodes, morphMap: step.morphMap || {} });
@@ -717,7 +1193,7 @@ function handlePlayAction(actionType = 'play') {
     else sound.playSuccess();
     renderBoard();
 
-    after(950, () => {
+    after(920, () => {
       state.busy = false;
       state.impactText = '';
       state.promptOverride = null;
@@ -731,42 +1207,65 @@ function handlePlayAction(actionType = 'play') {
     return;
   }
 
-  // 第 6 关 6a 进贡校验
-  if (lvl.kind === 'tribute' && step.mode === 'pay') {
+  if (lvl.kind === 'tribute' && (step.mode === 'pay' || step.mode === 'return')) {
+    if (state.selected.size === 0) {
+      triggerEmptySelectionGuide();
+      return;
+    }
     const pickedCodes = [...state.selected].sort((a, b) => a - b).map((i) => step.hand[i]);
     const pickedCards = parseCards(pickedCodes);
     const verdict = step.validate(pickedCards);
     if (!verdict.ok) {
-      triggerWrong(verdict.msg);
+      triggerWrong(verdict.msg, verdict.failReplay || null);
       return;
     }
 
     state.busy = true;
     sound.playSnap();
-    state.centerPlayOverride = { label: '大王飞给对手头游…', cards: pickedCodes, from: 'bottom' };
-    state.promptOverride = { text: verdict.callout, tone: 'good' };
-    renderBoard();
-
-    after(650, () => {
-      sound.playSuccess();
-      state.centerPlayOverride = { label: '头游还回 ♦4（≤10）· 你获得先出权！', cards: [step.returnCard], from: 'left' };
-      state.tributeHandOverride = [...step.hand.filter((c) => c !== 'J2'), step.returnCard];
+    if (step.mode === 'pay') {
+      state.centerPlayOverride = { label: '大王飞给上局第 1 名…', cards: pickedCodes, from: 'bottom' };
+      state.promptOverride = { text: verdict.callout, tone: 'good' };
+      renderBoard();
+      after(620, () => {
+        sound.playSuccess();
+        state.centerPlayOverride = { label: '对手还回 ♦4（≤10）· 这局由你先出！', cards: [step.returnCard], from: 'left' };
+        state.tributeHandOverride = [...step.hand.filter((c) => c !== 'J2'), step.returnCard];
+        state.selected.clear();
+        renderBoard();
+      });
+      after(1550, () => {
+        state.busy = false;
+        state.tributeHandOverride = null;
+        state.centerPlayOverride = null;
+        state.promptOverride = null;
+        state.rescueActive = false;
+        state.stepIdx += 1;
+        renderBoard();
+      });
+    } else {
+      state.centerPlayOverride = { label: '安全还回 ♦4 · 对手凑不成顺子！', cards: pickedCodes, from: 'bottom' };
+      state.promptOverride = { text: verdict.callout, tone: 'good' };
       state.selected.clear();
+      sound.playSuccess();
       renderBoard();
-    });
-
-    after(1650, () => {
-      state.busy = false;
-      state.tributeHandOverride = null;
-      state.centerPlayOverride = null;
-      state.promptOverride = null;
-      state.stepIdx += 1;
-      renderBoard();
-    });
+      after(1050, () => {
+        state.busy = false;
+        state.centerPlayOverride = null;
+        state.promptOverride = null;
+        state.rescueActive = false;
+        state.stepIdx += 1;
+        renderBoard();
+      });
+    }
     return;
   }
 
-  // 常规出牌关（play）
+  // 常规出牌关
+  if (actionType !== 'pass' && state.selected.size === 0) {
+    triggerEmptySelectionGuide();
+    return;
+  }
+
   const pickedCodes = [...state.selected].sort((a, b) => a - b).map((i) => step.hand[i]);
   const pickedCards = parseCards(pickedCodes);
   let engineRes = null;
@@ -778,14 +1277,14 @@ function handlePlayAction(actionType = 'play') {
 
   const verdict = step.validate(pickedCards, engineRes, actionType);
   if (!verdict.ok) {
-    triggerWrong(verdict.msg, verdict.failDemo || null);
+    triggerWrong(verdict.msg, verdict.failReplay || null);
     return;
   }
 
   state.busy = true;
   state.playedIndices = actionType === 'pass' ? new Set() : new Set(state.selected);
   state.selected.clear();
-  state.hintRevealed = false;
+  state.rescueActive = false;
   state.promptOverride = { text: verdict.callout, tone: 'good' };
 
   if (actionType !== 'pass') {
@@ -809,7 +1308,7 @@ function handlePlayAction(actionType = 'play') {
 
   renderBoard();
 
-  const holdMs = verdict.impact ? 1150 : 880;
+  const holdMs = verdict.impact ? 1100 : 840;
   after(holdMs, () => {
     state.busy = false;
     state.playedIndices.clear();
@@ -836,9 +1335,15 @@ function renderAll() {
   renderBoard();
 }
 
-/* ========== 全局事件绑定 ========== */
+function activateRescue() {
+  if (state.busy || state.replayState || isBlockingModalOpen()) return;
+  state.rescueActive = true;
+  state.promptOverride = null;
+  sound.playSelect();
+  renderBoard();
+}
+
 function bindEvents(drawers) {
-  // 顶部关卡下拉菜单
   dom.levelMenuBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     const opening = dom.levelDropdown.hidden;
@@ -853,32 +1358,62 @@ function bindEvents(drawers) {
     }
   });
 
-  // 10 点进度栏 & 下拉项跳关
   document.addEventListener('click', (e) => {
     const jump = e.target.closest('[data-jump-level]');
     if (!jump) return;
     dom.levelDropdown.hidden = true;
     dom.levelMenuBtn.setAttribute('aria-expanded', 'false');
+    state.welcomeOpen = false;
     sound.playSelect();
-    loadLevel(Number(jump.dataset.jumpLevel));
+    loadLevel(Number(jump.dataset.jumpLevel), { showBriefing: true });
   });
 
-  // 音效开关
+  dom.btnWelcome.addEventListener('click', () => {
+    state.welcomeOpen = true;
+    sound.playSelect();
+    renderBoard();
+  });
+
+  dom.btnReopenBriefing.addEventListener('click', () => {
+    if (state.clearModalOpen) return;
+    state.briefingOpen = true;
+    sound.playSelect();
+    renderBoard();
+  });
+
+  dom.welcomeCard.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-welcome-start')) {
+      save.welcomed = true;
+      persistSave(save);
+      state.welcomeOpen = false;
+      state.briefingOpen = true;
+      sound.playSuccess();
+      renderBoard();
+    }
+  });
+
+  dom.briefingCard.addEventListener('click', (e) => {
+    if (e.target.closest('#btn-briefing-go')) {
+      state.briefingOpen = false;
+      sound.playSelect();
+      renderBoard();
+      startLevelRuntime();
+    }
+  });
+
   dom.btnSound.addEventListener('click', () => {
     sound.toggle();
     renderHUD();
   });
 
-  // 点击手牌选牌 / 取消选牌
   dom.handTray.addEventListener('click', (e) => {
     const cardBtn = e.target.closest('[data-card-index]');
-    if (!cardBtn || state.busy || state.clearModalOpen) return;
+    if (!cardBtn || state.busy || state.replayState || isBlockingModalOpen()) return;
     const idx = Number(cardBtn.dataset.cardIndex);
     const lvl = currentLevel();
     const step = currentStep();
 
-    // 第 6 关进贡仅允许单选，点新牌自动切换
-    if (lvl.kind === 'tribute' && step.mode === 'pay') {
+    if (lvl.kind === 'tribute' && (step.mode === 'pay' || step.mode === 'return')) {
       if (state.selected.has(idx)) {
         state.selected.clear();
         sound.playDeselect();
@@ -902,7 +1437,6 @@ function bindEvents(drawers) {
     renderBoard();
   });
 
-  // 中央区交互（第 6 关抗贡 & 第 9 关闪电记牌选项）
   dom.centerContent.addEventListener('click', (e) => {
     const antiBtn = e.target.closest('[data-action="anti-tribute"]');
     if (antiBtn) {
@@ -911,7 +1445,7 @@ function bindEvents(drawers) {
     }
 
     const memBtn = e.target.closest('[data-mem-q]');
-    if (memBtn && !state.busy && !state.clearModalOpen) {
+    if (memBtn && !state.busy && !isBlockingModalOpen()) {
       const lvl = currentLevel();
       const qId = memBtn.dataset.memQ;
       const optIdx = Number(memBtn.dataset.memOpt);
@@ -920,7 +1454,7 @@ function bindEvents(drawers) {
       state.memAnswers[qId] = optIdx;
       if (optIdx === q.answerIndex) {
         sound.playSuccess();
-        state.promptOverride = { text: '记准啦！继续答另一题', tone: 'good' };
+        state.promptOverride = { text: '数准啦！继续选另一题', tone: 'good' };
       } else {
         state.levelMistakes += 1;
         sound.playError();
@@ -931,9 +1465,9 @@ function bindEvents(drawers) {
       const allRight = lvl.questions.every((item) => state.memAnswers[item.id] === item.answerIndex);
       if (allRight) {
         state.busy = true;
-        state.promptOverride = { text: '两题全中！降维记牌轻松拿捏！', tone: 'good' };
+        state.promptOverride = { text: '两题全中！重点记大牌轻松拿捏！', tone: 'good' };
         renderBoard();
-        after(650, () => {
+        after(620, () => {
           state.busy = false;
           openClearModal();
         });
@@ -941,7 +1475,6 @@ function bindEvents(drawers) {
     }
   });
 
-  // 底部按钮栏
   dom.actionBar.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action]');
     if (!btn || btn.disabled) return;
@@ -949,6 +1482,7 @@ function bindEvents(drawers) {
 
     if (action === 'play') handlePlayAction('play');
     else if (action === 'pass') handlePlayAction('pass');
+    else if (action === 'retry-step') handlePlayAction('retry-step');
     else if (action === 'anti-tribute') handlePlayAction('anti-tribute');
     else if (action === 'group-merge') handlePlayAction('group-merge');
     else if (action === 'auto-pick-group') handlePlayAction('auto-pick-group');
@@ -957,12 +1491,8 @@ function bindEvents(drawers) {
       state.promptOverride = null;
       sound.playDeselect();
       renderBoard();
-    } else if (action === 'hint') {
-      const step = currentStep();
-      state.hintRevealed = true;
-      state.promptOverride = { text: step.hintText || step.prompt, tone: 'good' };
-      sound.playSelect();
-      renderBoard();
+    } else if (action === 'rescue') {
+      activateRescue();
     } else if (action === 'mem-skip') {
       clearTimers();
       state.memPhase = 'quiz';
@@ -973,7 +1503,6 @@ function bindEvents(drawers) {
     }
   });
 
-  // 过关弹窗按钮 & 第 1 关 3 态小胶囊
   dom.clearCard.addEventListener('click', (e) => {
     const upBtn = e.target.closest('[data-up-tab]');
     if (upBtn) {
@@ -988,13 +1517,13 @@ function bindEvents(drawers) {
     const act = modalBtn.dataset.modalAction;
     if (act === 'next-level') {
       sound.playSelect();
-      loadLevel(state.levelIdx + 1);
+      loadLevel(state.levelIdx + 1, { showBriefing: true });
     } else if (act === 'replay-level') {
       sound.playSelect();
-      loadLevel(state.levelIdx);
+      loadLevel(state.levelIdx, { showBriefing: false });
     } else if (act === 'replay-all') {
       sound.playSelect();
-      loadLevel(0);
+      loadLevel(0, { showBriefing: true });
     } else if (act === 'open-sandbox') {
       state.clearModalOpen = false;
       dom.clearOverlay.hidden = true;
@@ -1002,7 +1531,6 @@ function bindEvents(drawers) {
     }
   });
 
-  // 键盘快捷键：Esc 关闭抽屉/菜单；Enter / Space 确认下一关或出牌
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
       if (drawers.isOpen()) drawers.closeAll();
@@ -1014,11 +1542,27 @@ function bindEvents(drawers) {
     }
     if (drawers.isOpen()) return;
     if (e.key === 'Enter' || e.key === ' ') {
+      if (state.welcomeOpen) {
+        e.preventDefault();
+        dom.welcomeCard.querySelector('#btn-welcome-start')?.click();
+        return;
+      }
+      if (state.briefingOpen) {
+        e.preventDefault();
+        dom.briefingCard.querySelector('#btn-briefing-go')?.click();
+        return;
+      }
+      if (state.replayState) {
+        e.preventDefault();
+        handlePlayAction('retry-step');
+        return;
+      }
       if (state.clearModalOpen) {
         e.preventDefault();
-        const nextBtn = dom.clearCard.querySelector('[data-modal-action="next-level"]');
-        if (nextBtn) nextBtn.click();
-      } else if (e.key === 'Enter' && state.selected.size > 0 && !state.busy) {
+        dom.clearCard.querySelector('[data-modal-action="next-level"]')?.click();
+        return;
+      }
+      if (e.key === 'Enter' && state.selected.size > 0 && !state.busy) {
         e.preventDefault();
         const lvl = currentLevel();
         handlePlayAction(lvl.kind === 'group' ? 'group-merge' : 'play');
@@ -1026,7 +1570,6 @@ function bindEvents(drawers) {
     }
   });
 
-  // 响应式尺寸切换重新计算牌面尺寸
   let resizeTimer = null;
   window.addEventListener('resize', () => {
     clearTimeout(resizeTimer);
@@ -1037,7 +1580,7 @@ function bindEvents(drawers) {
 function bootstrap() {
   const drawers = initDrawers();
   bindEvents(drawers);
-  loadLevel(state.levelIdx);
+  loadLevel(state.levelIdx, { showBriefing: !state.welcomeOpen });
 }
 
 bootstrap();
