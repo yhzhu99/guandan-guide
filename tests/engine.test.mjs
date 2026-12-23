@@ -243,6 +243,27 @@ test('进贡 / 还贡 / 抗贡与先出权计算', () => {
   assert.equal(anti.antiTribute, true);
   assert.equal(anti.firstLead, '头游');
 
+  // 抗贡：单下末游一人独揽双大王，免贡且头游先出
+  const antiSingle = resolveTribute({
+    mode: 'single_down',
+    level: '6',
+    losers: [{ player: '末游', hand: ['J2', 'J2', 'SA'] }],
+  });
+  assert.equal(antiSingle.antiTribute, true);
+  assert.equal(antiSingle.firstLead, '头游');
+
+  // 抗贡：双下其中一人独揽双大王，同样触发抗贡
+  const antiDoubleOne = resolveTribute({
+    mode: 'double_down',
+    level: '6',
+    losers: [
+      { player: '三游', hand: ['SA', 'SK'] },
+      { player: '末游', hand: ['J2', 'J2', 'DQ'] },
+    ],
+  });
+  assert.equal(antiDoubleOne.antiTribute, true);
+  assert.equal(antiDoubleOne.firstLead, '头游');
+
   // 全手大于 10 时还贡回退到最小牌
   const allHighRet = getLegalReturnCards(['J2', 'SA', 'SK', 'SQ', 'SJ'], '2');
   assert.deepEqual(allHighRet.map((c) => c.rank), ['J']);
