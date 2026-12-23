@@ -119,8 +119,34 @@ test('所有战术误操作后果小回放（7b/9/10/11/12/14 关）均正确触
 
   const l14 = CAMPAIGN_LEVELS[13];
   assert.deepEqual(l14.steps.map((s) => s.hand.length), [10, 9, 4, 1]);
-  assert.ok(l14.steps[0].validate(parseCards(['H3']), evaluateHand(['H3'], 'A'), 'play').failReplay);
+  // L14 S1：非法出牌（♥3 压不住 ♣K）必须直接判错而非演出战术回放；选择跳过才演出被对手 ♠A 抢头游的后果
+  const l14Illegal = l14.steps[0].validate(parseCards(['H3']), canBeat(['H3'], ['CK'], 'A'), 'play');
+  assert.equal(l14Illegal.ok, false);
+  assert.equal(Boolean(l14Illegal.failReplay), false);
+  const l14Pass = l14.steps[0].validate([], null, 'pass');
+  assert.equal(l14Pass.ok, false);
+  assert.ok(l14Pass.failReplay);
+  assert.equal(canBeat(l14Pass.failReplay.cards, ['CK'], 'A').canBeat, true);
   assert.ok(l14.steps[2].validate(parseCards(['H3']), evaluateHand(['H3'], 'A'), 'play').failReplay);
+});
+
+test('关卡文案、动效方向与新手过渡细节回归校验', () => {
+  // L2 S2 使用一对 A，避免在第 3 关之前提前困惑“为何一对 2 很大”
+  const l2s2 = CAMPAIGN_LEVELS[1].steps[1];
+  assert.deepEqual(l2s2.center.cards, ['SA', 'CA']);
+
+  // L3 简报区分“第 3 关”与“5 级”，不写“第 5 关”
+  const l3 = CAMPAIGN_LEVELS[2];
+  assert.equal(l3.briefing.includes('第 5 关'), false);
+  assert.equal(l3.briefing.includes('5 级'), true);
+
+  // L7 S3 左侧座位名称与徽章不重复
+  const l7s3Left = CAMPAIGN_LEVELS[6].steps[2].seats.left;
+  assert.notEqual(l7s3Left.name, l7s3Left.badge);
+
+  // L13 第 1 轮“右边亮出”与 actor: 'right' 一致
+  const l13r1 = CAMPAIGN_LEVELS[12].rounds[0];
+  assert.equal(l13r1.actor, 'right');
 });
 
 test('第 8 关理牌魔术（17 张 9→4 手）、第 13 关记大牌与双抽屉数据校验', () => {

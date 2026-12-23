@@ -78,7 +78,7 @@ export const CAMPAIGN_LEVELS = [
     kind: 'play',
     guidedMode: 'full',
     briefing: '左边对手先出了一对 8。规则很简单：必须出同样形状（也是一对）且点数更大的牌才能压住它；如果压不住或者队友已经压住了，点「跳过（不出）」就行！',
-    clearSummary: '一对 K 压住对手的一对 8  ➜  队友压出最大一对 2 时，你点跳过省心让队友出',
+    clearSummary: '一对 K 压住对手的一对 8  ➜  队友压出超大一对 A 时，你点跳过省心让队友出',
     clearTakeaway: '形状一样且更大才能压；队友压住场时放心点跳过！',
     jargonUnlock: [
       { term: '管上', def: '出同样形状、点数更大的牌压住桌上的牌' },
@@ -110,13 +110,13 @@ export const CAMPAIGN_LEVELS = [
       {
         spotlight: 'seat-top',
         spotlightLabel: '队友压住了！',
-        prompt: '桌上是队友出的超大一对 2，点「跳过（不出）」让队友继续出',
+        prompt: '桌上是队友出的超大一对 A，点「跳过（不出）」让队友继续出',
         seats: {
-          top: { name: '队友', count: 4, badge: '最大压场', badgeTone: 'jade', bubble: '我用一对 2 压住了，你跳过！' },
+          top: { name: '队友', count: 4, badge: '最大压场', badgeTone: 'jade', bubble: '我用一对 A 压住了，你跳过！' },
           left: { name: '左边对手', count: 5, bubble: '跳过' },
           right: { name: '右边对手', count: 7, bubble: '跳过' },
         },
-        center: { label: '队友出牌：一对 2（本局超大对子）', cards: ['S2', 'C2'], from: 'top' },
+        center: { label: '队友出牌：一对 A（超大对子）', cards: ['SA', 'CA'], from: 'top' },
         hand: ['S9', 'C5', 'D4'],
         guidedIndices: [],
         guidePass: true,
@@ -142,7 +142,7 @@ export const CAMPAIGN_LEVELS = [
     showWildInPlaque: false,
     kind: 'play',
     guidedMode: 'full',
-    briefing: '掼蛋最有趣的变化来啦：刚才你们升到了第 5 关（现在打 5），于是这一整局里所有的「5」都自动变大，比 A 还大，只比大小王小！亲自用 ♠5 压死对手的 A 吧！',
+    briefing: '掼蛋最有趣的变化来啦：刚才你们升到了 5 级（现在打 5），于是这一整局里所有的「5」都自动变大，比 A 还大，只比大小王小！亲自用 ♠5 压死对手的 A 吧！',
     clearSummary: '本局升级到打 5  ➜  所有 5 自动跳到 A 前面  ➜  ♠5 一张压死 ♦A！',
     clearTakeaway: '大小顺序：大王 > 小王 > 当前打的数 > A > K',
     jargonUnlock: [
@@ -514,7 +514,7 @@ export const CAMPAIGN_LEVELS = [
         prompt: '3/3 摸到两张大王！直接拍下金色按钮拒绝交牌！',
         seats: {
           top: { name: '队友', count: 27, bubble: '哇！两张大王直接免交！' },
-          left: { name: '上局第1名', count: 27, badge: '上局第1名', badgeTone: 'gold', bubble: '啥？居然有两张大王！' },
+          left: { name: '上局第1名', count: 27, badge: '等你交牌', badgeTone: 'gold', bubble: '啥？居然有两张大王！' },
           right: { name: '右边对手', count: 27, bubble: '' },
         },
         hand: ['J2', 'J2', 'SA', 'CK', 'H9', 'D5'],
@@ -702,7 +702,10 @@ export const CAMPAIGN_LEVELS = [
         allowPass: false,
         hintText: '趁右边牌多先溜掉 ♦4，把大 A 留到关键时刻！',
         expectedSolution: ['D4'],
-        validate(selected) {
+        validate(selected, beatRes) {
+          if (!beatRes || !beatRes.canBeat) {
+            return { ok: false, msg: '左边出单 3，需要出更大的单张！选 ♦4 顺手溜牌！' };
+          }
           if (selected.length === 1 && selected[0].rank === '4') {
             return { ok: true, callout: '漂亮！溜掉小 4，完整留住 ♠A 防守！' };
           }
@@ -736,7 +739,10 @@ export const CAMPAIGN_LEVELS = [
         allowPass: false,
         hintText: '右边只剩 1 张绝不能放小，出「♠A」狠狠堵死！',
         expectedSolution: ['SA'],
-        validate(selected) {
+        validate(selected, beatRes) {
+          if (!beatRes || !beatRes.canBeat) {
+            return { ok: false, msg: '左边出单 5，需要出更大的单张！选 ♠A 堵死右边！' };
+          }
           if (selected.length === 1 && selected[0].rank === 'A') {
             return { ok: true, callout: '大 A 堵死！右边被迫跳过，轮到你随便先出！' };
           }
@@ -973,7 +979,7 @@ export const CAMPAIGN_LEVELS = [
       { term: '4-2-2 重点记牌法', def: '只记 4 张王、2 张逢人配与本局级牌，大幅减负' },
     ],
     rounds: [
-      { actor: 'left', label: '第 1 轮 · 右边亮出 1 张小王', cards: ['SA', 'S6', 'J1'] },
+      { actor: 'right', label: '第 1 轮 · 右边亮出 1 张小王', cards: ['SA', 'S6', 'J1'] },
       { actor: 'bottom', label: '第 2 轮 · 桌上飞出 1 张万能红桃 6', cards: ['D7', 'D8', 'H6', 'D10', 'DJ'], morphMap: { 2: '变 ♦9' } },
       { actor: 'left', label: '第 3 轮 · 左边甩出 1 张大王压场', cards: ['DK', 'J2'] },
     ],
@@ -1022,27 +1028,30 @@ export const CAMPAIGN_LEVELS = [
         center: { label: '左边对手出牌：单张 ♣K', cards: ['CK'], from: 'left' },
         hand: ['J2', 'HA', 'S8', 'S9', 'S10', 'SQ', 'S5', 'C5', 'D5', 'H3'],
         guidedIndices: [],
-        allowPass: false,
+        allowPass: true,
         hintText: '拍出「大王」堵死右边，把万能 ♥A 留着凑同花顺！',
         expectedSolution: ['J2'],
-        validate(selected) {
+        validate(selected, beatRes, action) {
+          if (action === 'pass') {
+            return {
+              ok: false,
+              failReplay: {
+                seat: 'right',
+                label: '你选择跳过，右边对手秒拍 ♠A 抢先拿第 1 名，打 A 失败！',
+                cards: ['SA'],
+                bubble: '谢谢跳过，我拿第 1 名啦！',
+                msg: '右边只剩 1 张绝不能跳过放单！拍「大王」稳稳堵死！',
+              },
+            };
+          }
+          if (!beatRes || !beatRes.canBeat) {
+            return { ok: false, msg: '打出的牌压不住桌上的 ♣K！拍「大王」狠狠堵死右边！' };
+          }
           if (selected.length === 1 && selected[0].rank === 'J2') {
             return { ok: true, callout: '大王拍下！堵死右边稳守出牌权！' };
           }
           if (selected.length === 1 && selected[0].rank === 'A') {
             return { ok: false, msg: '别把万能 ♥A 当普通单张浪费！拍「大王」堵死右边！' };
-          }
-          if (selected.length === 1 && selected[0].rank === '3') {
-            return {
-              ok: false,
-              failReplay: {
-                seat: 'right',
-                label: '右边对手秒拍 ♠A 抢先拿第 1 名，打 A 失败！',
-                cards: ['SA'],
-                bubble: '谢谢放单，我第 1 名啦！',
-                msg: '右边只剩 1 张放不得小牌！拍「大王」稳稳堵死！',
-              },
-            };
           }
           return { ok: false, msg: '拍「大王」堵死只剩 1 张的右边，留着 ♥A 凑大牌！' };
         },
