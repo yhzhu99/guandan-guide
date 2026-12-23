@@ -17,7 +17,8 @@ export function downPointerSvg() {
 }
 
 /**
- * 渲染单张实体扑克牌 HTML（支持新手跳动指针、引导发光、飞牌动画、逢人配翻转注记、轻摇提示）
+ * 渲染单张实体扑克牌 HTML（支持引导发光、飞牌动画、逢人配翻转注记、轻摇提示）
+ * 注意：引导箭头由容器外层叠加定位，不提升单张牌的 z-index，避免反向盖住右侧邻牌的左上角点数
  */
 export function renderCardHTML(rawCard, opts = {}) {
   const {
@@ -30,7 +31,6 @@ export function renderCardHTML(rawCard, opts = {}) {
     wiggle = false,
     exemptBadge = false,
     hideLevelBadges = false,
-    pointerLabel = '',
     morphLabel = '',
     flyFrom = '',
     dataIndex = '',
@@ -54,7 +54,6 @@ export function renderCardHTML(rawCard, opts = {}) {
   if (dimmed) classes.push('is-dimmed');
   if (wiggle) classes.push('is-wiggle');
   if (morphLabel) classes.push('has-morph');
-  if (pointerLabel) classes.push('has-pointer');
   if (flyFrom) classes.push(`fly-from-${flyFrom}`);
 
   const tag = interactive ? 'button' : 'div';
@@ -72,16 +71,11 @@ export function renderCardHTML(rawCard, opts = {}) {
         ? '<span class="card-badge is-level">大</span>'
         : '';
 
-  const pointerHTML = pointerLabel
-    ? `<span class="float-pointer card-pointer" aria-hidden="true"><span>${pointerLabel}</span>${downPointerSvg()}</span>`
-    : '';
-
   const morphHTML = morphLabel ? `<span class="card-morph-pill">${morphLabel}</span>` : '';
 
   if (joker) {
     const isBig = card.rank === 'J2';
     return `<${tag} ${attrs}>
-      ${pointerHTML}
       ${badgeHTML}
       <span class="card-joker-label">${isBig ? '大王' : '小王'}</span>
       <span class="card-center">${jokerCrownSvg(isBig)}</span>
@@ -91,7 +85,6 @@ export function renderCardHTML(rawCard, opts = {}) {
 
   const symbol = SUIT_INFO[card.suit].symbol;
   return `<${tag} ${attrs}>
-    ${pointerHTML}
     ${badgeHTML}
     <span class="card-corner">
       <span class="card-rank">${card.rank}</span>
@@ -112,11 +105,10 @@ export function renderCardRowHTML(cards, opts = {}) {
   const {
     fan = false,
     fanDense = false,
+    splitRows = false,
     compact = false,
     tightGap = false,
     morphMap = {},
-    pointerIndex = -1,
-    pointerLabel = '点我选中',
     selectedIndices = new Set(),
     guidedIndices = new Set(),
     dimNonGuided = false,
@@ -126,25 +118,36 @@ export function renderCardRowHTML(cards, opts = {}) {
     staggerMs = 0,
   } = opts;
 
-  const items = cards
-    .map((c, idx) => {
-      const isGuided = guidedIndices.has(idx);
-      const isSelected = selectedIndices.has(idx);
-      const dimmed = dimNonGuided && guidedIndices.size > 0 && !isGuided && !isSelected;
-      return renderCardHTML(c, {
-        ...opts,
-        dataIndex: idx,
-        selected: isSelected,
-        guided: isGuided,
-        dimmed,
-        wiggle: wiggleIndices.has(idx),
-        exemptBadge: exemptIndices.has(idx),
-        pointerLabel: idx === pointerIndex ? pointerLabel : '',
-        morphLabel: morphMap[idx] || '',
-        animDelayMs: staggerMs ? idx * staggerMs : 0,
-      });
-    })
-    .join('');
+  const renderSlice = (sliceCards, startIdx) =>
+    sliceCards
+      .map((c, offset) => {
+        const idx = startIdx + offset;
+        const isGuided = guidedIndices.has(idx);
+        const isSelected = selectedIndices.has(idx);
+        const dimmed = dimNonGuided && guidedIndices.size > 0 && !isGuided && !isSelected;
+        return renderCardHTML(c, {
+          ...opts,
+          dataIndex: idx,
+          selected: isSelected,
+          guided: isGuided,
+          dimmed,
+          wiggle: wiggleIndices.has(idx),
+          exemptBadge: exemptIndices.has(idx),
+          morphLabel: morphMap[idx] || '',
+          animDelayMs: staggerMs ? idx * staggerMs : 0,
+        });
+      })
+      .join('');
+
+  if (splitRows && cards.length >= 12) {
+    const mid = Math.ceil(cards.length / 2);
+    const rowCls = ['card-row', 'is-fan', 'is-fan-split'];
+    if (flashHand) rowCls.push('is-flash-hand');
+    return `<div class="card-rows-split">
+      <div class="${rowCls.join(' ')}">${renderSlice(cards.slice(0, mid), 0)}</div>
+      <div class="${rowCls.join(' ')}">${renderSlice(cards.slice(mid), mid)}</div>
+    </div>`;
+  }
 
   const cls = ['card-row'];
   if (fan) cls.push('is-fan');
@@ -152,5 +155,5 @@ export function renderCardRowHTML(cards, opts = {}) {
   if (compact) cls.push('is-compact');
   if (tightGap) cls.push('is-tight-gap');
   if (flashHand) cls.push('is-flash-hand');
-  return `<div class="${cls.join(' ')}">${items}</div>`;
+  return `<div class="${cls.join(' ')}">${renderSlice(cards, 0)}</div>`;
 }

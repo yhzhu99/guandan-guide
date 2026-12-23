@@ -8,6 +8,47 @@
   gap: 8px;
 }
 
+.card-rows-split {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 18px;
+  width: 100%;
+}
+
+.card-rows-split .playing-card.is-selected,
+.card-rows-split button.playing-card.is-selected,
+.card-rows-split button.playing-card.is-selected:hover,
+.card-rows-split button.playing-card.is-selected:focus,
+.card-rows-split button.playing-card.is-selected:active {
+  --card-lift: -12px;
+}
+
+.playing-card {
+  position: relative;
+  display: inline-flex;
+  flex-direction: column;
+  justify-content: space-between;
+  width: 68px;
+  height: 96px;
+  margin: 0;
+  padding: 5px 6px;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1.5px solid #dcd6c9;
+  box-shadow: var(--shadow-card);
+  color: #1c2420;
+  user-select: none;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  vertical-align: bottom;
+  font-variant-numeric: tabular-nums;
+  --card-lift: 0px;
+  transform: translateY(var(--card-lift));
+  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
+}
+
 .card-row.is-fan {
   gap: 0;
 }
@@ -17,7 +58,11 @@
 }
 
 .card-row.is-fan-dense .playing-card + .playing-card {
-  margin-left: -18px;
+  margin-left: -16px;
+}
+
+.card-row.is-fan-split .playing-card + .playing-card {
+  margin-left: -8px;
 }
 
 .card-row.is-compact {
@@ -30,25 +75,6 @@
 
 .card-row.is-tight-gap {
   gap: 4px;
-}
-
-.playing-card {
-  position: relative;
-  display: inline-flex;
-  flex-direction: column;
-  justify-content: space-between;
-  width: 68px;
-  height: 96px;
-  padding: 5px 6px;
-  border-radius: 10px;
-  background: #ffffff;
-  border: 1.5px solid #dcd6c9;
-  box-shadow: var(--shadow-card);
-  color: #1c2420;
-  user-select: none;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-  transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.16s ease, border-color 0.16s ease, opacity 0.16s ease;
 }
 
 .playing-card.is-red,
@@ -108,29 +134,38 @@
   border-radius: 11px;
 }
 
-/* 可点击交互与选中抬升 */
+/* 可点击交互与选中抬升（保持自然从左到右叠层，绝不靠 z-index 盖住右侧邻牌的左上角点数） */
 button.playing-card {
+  appearance: none;
+  -webkit-appearance: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
   text-align: left;
   cursor: pointer;
 }
 
-button.playing-card:hover:not(:disabled) {
-  transform: translateY(-8px);
-  box-shadow: var(--shadow-card-lift);
-  z-index: 5;
+/* 悬停轻抬仅限真实鼠标指针，且绝不覆盖已选中牌的高度（杜绝手机端 sticky :hover 导致的参差不齐） */
+@media (hover: hover) and (pointer: fine) {
+  button.playing-card:hover:not(:disabled):not(.is-selected) {
+    --card-lift: -8px;
+    box-shadow: var(--shadow-card-lift);
+  }
 }
 
-.playing-card.is-guided {
+.playing-card.is-guided:not(.is-selected) {
   border-color: #f0c965;
   animation: cardGuidePulse 1.8s ease-in-out infinite;
 }
 
-button.playing-card.is-selected {
-  transform: translateY(-16px);
+.playing-card.is-selected,
+button.playing-card.is-selected,
+button.playing-card.is-selected:hover,
+button.playing-card.is-selected:focus,
+button.playing-card.is-selected:active {
+  --card-lift: -16px;
+  transform: translateY(var(--card-lift));
   border-color: #f3c85c;
   box-shadow: 0 0 0 2.5px #f3c85c, var(--shadow-card-lift);
-  z-index: 8;
-  animation: none;
 }
 
 button.playing-card:focus-visible {
@@ -142,19 +177,16 @@ button.playing-card:focus-visible {
   opacity: 0.46;
 }
 
-.playing-card.is-wiggle {
+.playing-card.is-wiggle,
+button.playing-card.is-selected.is-wiggle {
   animation: cardWiggle 0.36s ease;
 }
 
-.playing-card.has-pointer {
-  z-index: 9;
-}
-
-.card-row.is-flash-hand .playing-card {
+.card-row.is-flash-hand .playing-card:not(.is-selected) {
   animation: cardGuidePulse 0.45s ease 2;
 }
 
-/* 悬浮跳动引导指针（手把手指示点哪张牌 / 点哪个按钮） */
+/* 悬浮跳动引导指针（独立于扑克牌叠层之上，绝不反向遮挡邻牌） */
 .float-pointer {
   position: absolute;
   left: 50%;
@@ -173,7 +205,7 @@ button.playing-card:focus-visible {
   white-space: nowrap;
   box-shadow: 0 5px 14px rgba(0, 0, 0, 0.35);
   pointer-events: none;
-  z-index: 16;
+  z-index: 20;
   animation: pointerBounce 0.95s ease-in-out infinite;
 }
 
@@ -182,7 +214,7 @@ button.playing-card:focus-visible {
 }
 
 .float-pointer.btn-pointer {
-  top: -38px;
+  top: -32px;
 }
 
 .pointer-arrow-svg {
@@ -328,6 +360,7 @@ button.playing-card:focus-visible {
 .playing-card.size-sm .card-rank { font-size: 13px; }
 .playing-card.size-sm .card-center-suit { font-size: 21px; }
 .playing-card.size-sm .card-corner-bottom { display: none; }
+.playing-card.size-sm .card-badge { font-size: 8.5px; padding: 0 3px; top: 2px; right: 2px; }
 .playing-card.size-sm .card-joker-icon { width: 20px; height: 20px; }
 .playing-card.size-sm .card-joker-label { font-size: 11px; }
 
@@ -345,10 +378,10 @@ button.playing-card:focus-visible {
 }
 
 @keyframes cardWiggle {
-  0%, 100% { transform: translateX(0); }
-  20% { transform: translateX(-7px) rotate(-2deg); }
-  45% { transform: translateX(7px) rotate(2deg); }
-  70% { transform: translateX(-4px) rotate(-1deg); }
+  0%, 100% { transform: translateY(var(--card-lift, 0px)) translateX(0); }
+  20% { transform: translateY(var(--card-lift, 0px)) translateX(-7px) rotate(-2deg); }
+  45% { transform: translateY(var(--card-lift, 0px)) translateX(7px) rotate(2deg); }
+  70% { transform: translateY(var(--card-lift, 0px)) translateX(-4px) rotate(-1deg); }
 }
 
 @keyframes flyFromBottom {
@@ -389,6 +422,22 @@ button.playing-card:focus-visible {
 }
 
 @media (max-width: 720px) {
+  .playing-card.is-selected,
+  button.playing-card.is-selected,
+  button.playing-card.is-selected:hover,
+  button.playing-card.is-selected:focus,
+  button.playing-card.is-selected:active {
+    --card-lift: -14px;
+  }
+
+  .card-rows-split .playing-card.is-selected,
+  .card-rows-split button.playing-card.is-selected,
+  .card-rows-split button.playing-card.is-selected:hover,
+  .card-rows-split button.playing-card.is-selected:focus,
+  .card-rows-split button.playing-card.is-selected:active {
+    --card-lift: -12px;
+  }
+
   .playing-card.size-lg {
     width: 60px;
     height: 86px;
@@ -420,14 +469,14 @@ button.playing-card:focus-visible {
   }
 
   .card-row.is-fan .playing-card + .playing-card {
-    margin-left: -20px;
+    margin-left: -18px;
   }
 
   .card-row.is-fan-dense .playing-card + .playing-card {
-    margin-left: -25px;
+    margin-left: -21px;
   }
 
-  .card-row.is-fan-dense .playing-card.size-sm + .playing-card.size-sm {
-    margin-left: -24px;
+  .card-row.is-fan-split .playing-card + .playing-card {
+    margin-left: -8px;
   }
 }
